@@ -290,6 +290,7 @@ function _getItemPropertiesSet(item) {
 
 function _getEffectOriginItemOrActivity(effect) {
 	const originContext = _resolveEffectOriginContext(effect, { relative: effect?.parent ?? effect?.target });
+	if (originContext.missingOriginActivity) return null;
 	return originContext.originActivity ?? originContext.originItem ?? null;
 }
 
@@ -3814,7 +3815,7 @@ function handleUses({ actorType, change, effect, evalData, updateArrays, debug, 
 				itemActivityfromUuid = _getEffectOriginItemOrActivity(effect);
 				if (!itemActivityfromUuid) {
 					ui.notifications.error(
-						`You are using 'origin' in effect ${effect.name}, but you have created it directly on the actor and does not have an associated item or activity; Returning false in ac5e.handleUses;`,
+						`AC5E could not resolve the item or activity for usesCount=origin in ${effect.name}.`,
 					);
 					return false;
 				}

@@ -3030,6 +3030,7 @@ export function _resolveEffectOriginContext(effect, { relative } = {}) {
 	const context = {
 		originItem: null,
 		originActivity: null,
+		missingOriginActivity: false,
 		originEffect: null,
 		originActor: null,
 		sourceDocument: null,
@@ -3040,13 +3041,31 @@ export function _resolveEffectOriginContext(effect, { relative } = {}) {
 	const actor = _isActorDocument(effect.target) ? effect.target : _isActorDocument(effect.parent) ? effect.parent : null;
 	const flags = effect.flags?.dnd5e ?? {};
 	const nativeOrigin = effect.system?.origin ?? {};
+	const isConcentration = effect.statuses?.has?.(CONFIG.specialStatusEffects?.CONCENTRATING);
+	const isEnchantment = effect.type === 'enchantment';
+	const carryingItem = effect.parent;
+	if (effect.transfer && !isConcentration && !isEnchantment && _isItemDocument(carryingItem) && _isActorDocument(carryingItem.actor)) {
+		// Like D&D5e getSource(), use the live Item carrying the effect.
+		const activities = carryingItem.system?.activities;
+		const activityRefs = [nativeOrigin.activity, flags.activity, effect.origin?.match(/\.Activity\.[^.]+$/)?.[0]].filter(Boolean);
+		for (const reference of activityRefs) {
+			const uuid = typeof reference === 'string' ? reference : reference.uuid;
+			const id = reference.id ?? uuid?.match(/\.Activity\.([^.]+)$/)?.[1] ?? uuid;
+			context.originActivity = activities?.get(id) ?? null;
+			if (context.originActivity) break;
+		}
+		if (!activityRefs.length) context.originActivity = _findActivityForEffect(carryingItem, effect, null);
+		context.missingOriginActivity = activityRefs.length > 0 && !context.originActivity;
+		context.originItem = context.sourceDocument = carryingItem;
+		context.originActor = carryingItem.actor;
+		return context;
+	}
+
 	const nativeActor = _safeFromUuidSync(nativeOrigin.actor, { relative: relativeDocument });
 	if (_isActorDocument(nativeActor)) context.originActor = nativeActor;
 	const sourceActor = context.originActor ?? actor;
 	const flagItem = _resolveEffectFlagItem(nativeOrigin.item, sourceActor, relativeDocument) ?? _resolveEffectFlagItem(flags.item, sourceActor, relativeDocument);
 	const flagActivity = _resolveEffectFlagActivity(nativeOrigin.activity, flagItem, sourceActor, relativeDocument) ?? _resolveEffectFlagActivity(flags.activity, flagItem, sourceActor, relativeDocument);
-	const isConcentration = effect.statuses?.has?.(CONFIG.specialStatusEffects?.CONCENTRATING);
-	const isEnchantment = effect.type === 'enchantment';
 
 	if (flagItem) context.originItem = flagItem;
 	if (flagActivity) {
