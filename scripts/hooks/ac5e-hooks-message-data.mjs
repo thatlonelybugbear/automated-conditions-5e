@@ -130,6 +130,7 @@ function buildMessageOptions({ config, hook, message, triggerMessageId, resolved
 	options.d20 = {};
 	if (hook === 'damage') {
 		if (_activeModule('midi-qol')) {
+			options.roll = config?.workflow?.attackRoll;
 			options.d20.d20Total = config?.workflow?.attackTotal;
 			options.d20.d20Result = config?.workflow?.d20AttackRoll;
 			options.d20.attackRollTotal = options.d20.d20Total;
@@ -144,6 +145,7 @@ function buildMessageOptions({ config, hook, message, triggerMessageId, resolved
 		} else {
 			const attackMessage = getAssociatedRollMessage({ hook, activity, originatingMessage, config, resolvedMessageId, triggerMessageId });
 			const findRoll0 = attackMessage?.rolls?.[0];
+			options.roll = findRoll0;
 			const ac5eAttackFlags = _getMessageFlagScope(attackMessage, Constants.MODULE_ID) ?? {};
 			const ac5eAttackRollFlags = findRoll0?.options?.[Constants.MODULE_ID] ?? {};
 			const resolvedAdvantageMode = findRoll0?.options?.advantageMode ?? ac5eAttackRollFlags?.advantageMode ?? ac5eAttackFlags?.advantageMode ?? null;

@@ -67,7 +67,7 @@ import { renderActivityUsageDialogHijack } from './hooks/ac5e-hooks-render-usage
 import { getDialogAc5eConfig } from './hooks/ac5e-hooks-dialog-state.mjs';
 import { renderChatMessageHijack } from './hooks/ac5e-hooks-render-chat.mjs';
 import { renderSettings } from './settings/ac5e-settings-render.mjs';
-import { hydrateAllowEffectApplicationRollResult, hydrateDamageSaveRollResult } from './ac5e-allow-effect-application.mjs';
+import { getAllowEffectApplicationRoll, hydrateAllowEffectApplicationRollResult, hydrateDamageSaveRollResult } from './ac5e-allow-effect-application.mjs';
 
 const settings = new Settings();
 const _hookDebugEnabled = (flag) => Boolean(settings.debug || globalThis?.[Constants.MODULE_NAME_SHORT]?.debug?.[flag]);
@@ -222,22 +222,20 @@ export function _preCreateActiveEffect(effect, updates, options, userId) {
 		const hasSingleTarget = targetsCount === 1;
 		const subjectToken = rollingActor.token?.object ?? rollingActor.getActiveTokens?.()?.[0] ?? null;
 		const opponentToken = targetActor?.token?.object ?? targetActor?.getActiveTokens?.()?.[0] ?? null;
+		const rollContext = { targetActor, originActivity, messageId: effect?.system?.origin?.message ?? updates?.system?.origin?.message };
 		const sandbox = _createEvaluationSandbox({
 			subjectToken,
 			opponentToken,
 			sourceActor: rollingActor,
 			targetActor,
-			options: { activity: originActivity, item: originItem, hook: 'effectApplication', riderStatuses: _getActivityEffectsStatusRiders(originActivity) },
+			options: { activity: originActivity, item: originItem, hook: 'effectApplication',
+				riderStatuses: _getActivityEffectsStatusRiders(originActivity), roll: getAllowEffectApplicationRoll(rollContext) },
 		});
 		if (!originActivity) sandbox.activity = null;
 		sandbox.hasSingleTarget = hasSingleTarget;
 		sandbox.singleTarget = hasSingleTarget;
 		sandbox.targetsCount = targetsCount;
-		hydrateAllowEffectApplicationRollResult(sandbox, {
-			targetActor,
-			originActivity,
-			messageId: effect?.system?.origin?.message ?? updates?.system?.origin?.message,
-		});
+		hydrateAllowEffectApplicationRollResult(sandbox, rollContext);
 		const result = _ac5eSafeEval({ expression, sandbox, mode: 'condition' });
 		if (trace) {
 			console.warn('AC5E allowEffectApplication', {

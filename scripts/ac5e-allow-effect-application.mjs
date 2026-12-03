@@ -92,7 +92,7 @@ function resolveAttackTargets(options, originatingMessage) {
 	return [];
 }
 
-function setRollResultInflightCache({ messageId, actorUuid, tokenUuid, activityUuid, rollResult } = {}) {
+function setRollResultInflightCache({ messageId, actorUuid, tokenUuid, activityUuid, rollResult, roll } = {}) {
 	if (!messageId || !actorUuid || !rollResult) return;
 	const expiresAt = Date.now() + ROLL_RESULT_INFLIGHT_TTL_MS;
 	const keys = [
@@ -100,7 +100,7 @@ function setRollResultInflightCache({ messageId, actorUuid, tokenUuid, activityU
 		rollResultCacheKey({ messageId, actorUuid, activityUuid }),
 		rollResultCacheKey({ messageId, actorUuid }),
 	].filter(Boolean);
-	for (const key of keys) rollResultInflightCache.set(key, { rollResult: foundry.utils.duplicate(rollResult), expiresAt });
+	for (const key of keys) rollResultInflightCache.set(key, { rollResult: foundry.utils.duplicate(rollResult), roll, expiresAt });
 }
 
 function getRollResultInflightCacheEntry({ messageId, actorUuid, activityUuid } = {}) {
@@ -134,6 +134,7 @@ function captureAllowEffectApplicationRollResult({ roll, actor, activity, messag
 		actorUuid: actor.uuid,
 		tokenUuid: hook === 'attack' ? undefined : getRollSpeakerTokenUuid(roll),
 		activityUuid: resolvedActivity?.uuid,
+		roll,
 		rollResult: {
 			d20Total: Number.isFinite(d20Total) ? d20Total : roll.total,
 			d20Result: roll.d20?.total,
@@ -178,9 +179,16 @@ export function hydrateDamageSaveRollResult(options, { targetToken, targetActor,
 	const tokenUuid = targetToken?.document?.uuid ?? (targetToken?.documentName === 'Token' ? targetToken.uuid : undefined);
 	const tokenKey = rollResultCacheKey({ messageId: options.originatingMessageId, tokenUuid, activityUuid: originActivity.uuid });
 	const actorKey = rollResultCacheKey({ messageId: options.originatingMessageId, actorUuid: targetActor.uuid, activityUuid: originActivity.uuid });
-	const rollResult = rollResultInflightCache.get(tokenKey)?.rollResult ?? rollResultInflightCache.get(actorKey)?.rollResult;
+	const entry = rollResultInflightCache.get(tokenKey) ?? rollResultInflightCache.get(actorKey);
+	const rollResult = entry?.rollResult;
 	if (!rollResult || rollResult.hook !== 'save') return;
+	options.roll = entry.roll;
 	options.d20 = { ...(options.d20 ?? {}), ...foundry.utils.duplicate(rollResult) };
+}
+
+export function getAllowEffectApplicationRoll({ targetActor, originActivity, messageId } = {}) {
+	if (!targetActor?.uuid) return undefined;
+	return getRollResultInflightCacheEntry({ messageId, actorUuid: targetActor.uuid, activityUuid: originActivity?.uuid })?.roll;
 }
 
 export function hydrateAllowEffectApplicationRollResult(sandbox, { targetActor, originActivity, messageId } = {}) {

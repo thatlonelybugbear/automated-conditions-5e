@@ -1074,6 +1074,25 @@ export function _createEvaluationSandboxLogSnapshot(value) {
 	};
 }
 
+function copyExtensionData(value, ancestors = new WeakSet()) {
+	if (value === null || ['boolean', 'number', 'string'].includes(typeof value)) return value;
+	if (!value || typeof value !== 'object' || ancestors.has(value)) return undefined;
+	const prototype = Object.getPrototypeOf(value);
+	const isArray = Array.isArray(value);
+	if (isArray ? prototype !== Array.prototype : prototype !== Object.prototype && prototype !== null) return undefined;
+
+	const copy = isArray ? new Array(value.length) : Object.create(null);
+	ancestors.add(value);
+	for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(value))) {
+		if (!descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) continue;
+		if (['__proto__', 'prototype', 'constructor'].includes(key)) continue;
+		const entry = copyExtensionData(descriptor.value, ancestors);
+		if (entry !== undefined) copy[key] = entry;
+	}
+	ancestors.delete(value);
+	return copy;
+}
+
 export function _createEvaluationSandbox({ subjectToken, opponentToken, sourceActor, targetActor, options }) {
 	const timingStart = performance.now();
 	const { rollingActor, opponentActor, activityData, itemData, formulaData } = _buildRollEvaluationData({ subjectToken, opponentToken, sourceActor, targetActor, options });
@@ -1326,7 +1345,11 @@ export function _createEvaluationSandbox({ subjectToken, opponentToken, sourceAc
 	}
 	const extensionState = Object.create(null);
 	Hooks.callAll('automated-conditions-5e.prepareEvaluationState', extensionState, { subjectToken, opponentToken, options: sandboxOptions, activity, item });
-	foundry.utils.mergeObject(sandbox, Object.fromEntries(MUTABLE_EVALUATION_STATE_KEYS.filter((key) => typeof extensionState[key] === 'boolean').map((key) => [key, extensionState[key]])));
+	sandbox.extensionState = copyExtensionData(extensionState);
+	for (const key of MUTABLE_EVALUATION_STATE_KEYS) {
+		const value = sandbox.extensionState[key];
+		if (typeof value === 'boolean') sandbox[key] = value;
+	}
 	const completedAt = performance.now();
 	if (globalThis.ac5e?.debug?.timings && opponentToken && completedAt - timingStart >= 25) {
 		console.warn(JSON.stringify({
