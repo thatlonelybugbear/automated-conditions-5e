@@ -6,6 +6,7 @@
 ## 14.612.1
 
 - Fixed transferred effects on actor-owned items resolving `originItem` to the world item. Conditions and `usesCount=origin` now use the actor's copy and resolve linked activities on that copy.
+- Verified for Foundry v14.371 and D&D5e v6.1.2
 
 ## 14.611.2.3
 
