@@ -1,3 +1,8 @@
+## 14.612.2
+
+- Selecting `activityName` in the condition editor or autocomplete now inserts `activityName[""]` and places the cursor between the quotes.
+- Added `extensionState` so integrations can supply namespaced data to AC5E conditions. Existing boolean aliases still work. Roll-response metadata is available to downstream conditions that receive the associated completed roll. Pre-roll flags continue to evaluate before dice are rolled.
+
 ## 14.612.1
 
 - Fixed transferred effects on actor-owned items resolving `originItem` to the world item. Conditions and `usesCount=origin` now use the actor's copy and resolve linked activities on that copy.
