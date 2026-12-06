@@ -1,7 +1,7 @@
 import { syncLiteralD20DialogFormula } from './ac5e-hooks-roll-post.mjs';
 import { applyDefaultButtonStyles } from './ac5e-hooks-ui-utils.mjs';
 import { getDialogAc5eConfig, syncDialogAc5eState } from './ac5e-hooks-dialog-state.mjs';
-import { doDialogAttackRender, refreshDialogAbilityState } from './ac5e-hooks-dialog-d20-state.mjs';
+import { appendPartsToD20Config, collectPreservedExternalD20Parts, doDialogAttackRender, getD20ActivePartsSnapshot, refreshDialogAbilityState } from './ac5e-hooks-dialog-d20-state.mjs';
 import { applyOptinCriticalToDamageConfig, doDialogDamageRender } from './ac5e-hooks-dialog-damage-state.mjs';
 import { applyTargetADCStateToD20Config, rebuildOptinTargetADCState } from './ac5e-hooks-roll-target-adc.mjs';
 import { _safeFromUuidSync } from '../ac5e-helpers.mjs';
@@ -121,6 +121,8 @@ function syncNonInitiativeD20DialogState(hook, render, elem, initialConfig, deps
 		.filter(([id, selected]) => selected && String(id).startsWith('ac5e:visibility:'))
 		.map(([id]) => id);
 	if (render?.config) {
+		const beforeParts = getD20ActivePartsSnapshot(render.config);
+		const externalParts = collectPreservedExternalD20Parts(getConfigAC5E, beforeParts, render.config);
 		deps.restoreD20ConfigFromFrozenBaseline(getConfigAC5E, render.config);
 		applyWavesCoverToD20Config(getConfigAC5E, render.config);
 		render.config.advantage = undefined;
@@ -130,6 +132,7 @@ function syncNonInitiativeD20DialogState(hook, render, elem, initialConfig, deps
 		const { targetADCEntries } = rebuildOptinTargetADCState(getConfigAC5E, render.config);
 		if (globalThis.ac5e?.debugTargetADC) console.warn('AC5E targetADC: render entries', { hook: getConfigAC5E.hookType, targetADCEntries, optinSelected: getConfigAC5E.optinSelected });
 		applyTargetADCStateToD20Config(getConfigAC5E, render.config, { syncAttackTargets: true });
+		appendPartsToD20Config(render.config, externalParts);
 		syncDialogAc5eState(render, getConfigAC5E);
 	}
 	if (hasPreselectedAbilityOverride && !elem.dataset.ac5eInitialAbilityOverrideSyncApplied) {
