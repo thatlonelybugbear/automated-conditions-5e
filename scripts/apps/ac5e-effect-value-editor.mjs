@@ -3940,7 +3940,11 @@ function resolveAssistValueGroupPath(path) {
 
 function isEqualityAssistValuePath(path) {
 	const value = `${path ?? ''}`.trim();
-	return /^(?:itemType|originItemType)$/.test(value) || /^(?:item|originItem)\.mastery$/.test(value) || /^(?:item|originItem)\.(?:classIdentifier|sourceItem|school)$/.test(value);
+	return /^(?:itemType|originItemType|hitDieDenomination)$/.test(value)
+		|| /\.(?:baseItem)$/.test(value)
+		|| /^(?:item|originItem)\.(?:mastery|classIdentifier|sourceItem|school|type\.value)$/.test(value)
+		|| /^(?:activity|originActivity)\.(?:type|actionType|attackMode|mastery)$/.test(value)
+		|| /^(?:rollingActor|opponentActor|effectActor|nonEffectActor|auraActor)\.type$/.test(value);
 }
 
 function isItemPropertiesSetPath(path) {
@@ -3949,14 +3953,12 @@ function isItemPropertiesSetPath(path) {
 
 function isEnumAssistValuePath(path) {
 	const value = `${path ?? ''}`.trim();
-	if (!value) return false;
+	if (!value || isEqualityAssistValuePath(value)) return false;
 	if (ENUM_ASSIST_ALIAS_ROOTS.has(value)) return true;
 	return (
 		/\.(?:actionType|attackMode|itemType|mastery)$/.test(value) ||
 		value.endsWith('.originItemProperties') ||
-		value.endsWith('.originItemType') ||
-		/^(?:item|originItem)\.type\.(?:value|baseItem)$/.test(value) ||
-		/^(?:activity|originActivity)\.type$/.test(value)
+		value.endsWith('.originItemType')
 	);
 }
 
