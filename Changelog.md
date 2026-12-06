@@ -1,3 +1,8 @@
+## 14.612.2.1
+
+- Fixed the condition editor inserting invalid comparisons when selecting values such as a weapon's base type, an activity type, a creature type, or a Hit Die size.
+- Fixed Midi-QOL's flat flanking bonus disappearing when you roll from the attack dialog.
+
 ## 14.612.2
 
 - Selecting `activityName` in the condition editor or autocomplete now inserts `activityName[""]` and places the cursor between the quotes.
