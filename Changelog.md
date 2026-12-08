@@ -4,10 +4,12 @@
 - With Midi-QOL active, maximize and minimize now respect roll bounds on saves and checks. Automatic results still run standalone updates and skip resource costs for modifiers that did not apply.
 - Fixed condition editor changes failing to save when DAE replaces the effect value field.
 - The flag picker now explains why `allowEffectApplication` is disabled with DAE active and points users to DAE’s filters.
-- Added aura distance conditions and formulas for the aura owner’s distance to the rolling actor or opponent, with availability checks for each pair.
+- Added aura distance fields for conditions and formulas. Use `auraActorToRollingActorDistance` and `auraActorToOpponentDistance` for the two distances, and `auraActorToRollingActorDistanceAvailable` and `auraActorToOpponentDistanceAvailable` to check whether each can be measured.
 - Fixed status-suppression auras to evaluate radius formulas. Distance-based aura formulas skip the effect when the required distance is unavailable.
 - Fixed `singleAura` so the strongest numeric bonus wins regardless of evaluation order.
-- Added physical damage checks, transformation booleans and preset choices, and a disposition helper to the condition editor.
+- Added `isPhysicalDamage` for rolls with any physical damage type and `isOnlyPhysicalDamage` for rolls with exclusively physical damage types.
+- Added actor fields `isTransformed`, `isWildShaped`, `isPolymorphed`, and `transformationPresets`. For example, use `rollingActor.transformationPresets.wildshape` to check the Wild Shape preset. The editor offers choices for registered presets, including custom ones.
+- Added `checkDisposition(source, target, relation)` to check token relationships in conditions. For example, use `checkDisposition(tokenId, opponentId, 'enemy')`.
 
 ## 14.612.2.1
 
