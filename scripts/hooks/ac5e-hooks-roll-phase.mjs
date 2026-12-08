@@ -37,6 +37,11 @@ export function runAc5eRollPhase({
 	const initialCritical = !!(config?.isCritical ?? config?.midiOptions?.isCritical);
 	if (hook === 'damage') options.isCritical = initialCritical;
 	let ac5eConfig = deps.getConfig(config, dialog, hook, subjectToken?.id, opponentToken?.id, options, reEval);
+	if (config?.rolls?.[0]?.options?.midiAutoResult) {
+		ac5eConfig = deps.ac5eChecks({ ac5eConfig, subjectToken, opponentToken, updatesOnly: true });
+		deps.setAC5eProperties(ac5eConfig, config, dialog, message);
+		return ac5eConfig;
+	}
 	if (ac5eConfig.returnEarly) {
 		deps.applyExplicitModeOverride(ac5eConfig, config);
 		debugRollStateMigration(`phase.${hook}.returnEarly`, { hook, config, rolls: config?.rolls, ac5eConfig, extra: debugExtra });

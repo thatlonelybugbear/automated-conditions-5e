@@ -929,12 +929,15 @@ export function _calcAdvantageMode(ac5eConfig, config, dialog, message, { skipSe
 		const d20Faces = Number(roll0?.dice?.[0]?.faces);
 		const dieMax = Number.isFinite(d20Faces) && d20Faces > 0 ? d20Faces : 20;
 		const { maximum, minimum, maximize, minimize } = effectiveModifiers;
+		const midiAbilityRoll = (hook === 'check' || hook === 'save') && _activeModule('midi-qol');
 		const resolvedMaximum =
-			Number.isFinite(maximum) ? maximum
+			midiAbilityRoll && minimize ? Math.min(Number.isFinite(maximum) ? maximum : Infinity, 1)
+			: Number.isFinite(maximum) ? maximum
 			: minimize ? 1
 			: undefined;
 		const resolvedMinimum =
-			Number.isFinite(minimum) ? minimum
+			midiAbilityRoll && maximize ? Math.max(Number.isFinite(minimum) ? minimum : -Infinity, dieMax)
+			: Number.isFinite(minimum) ? minimum
 			: maximize ? dieMax
 			: undefined;
 		if (Number.isFinite(resolvedMaximum)) roll0.options.maximum = resolvedMaximum;

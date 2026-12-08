@@ -145,13 +145,15 @@ function _incrementChatDomStat(key, amount = 1) {
 
 function registerHooks(settings) {
 	const hooksRegistered = {};
+	// Midi finalizes its save and check configuration in the first pre-roll hook.
+	const abilityRollHookSuffix = _activeModule('midi-qol') ? 'V2' : '';
 	const actionHooks = [
 		{ id: 'dnd5e.preConfigureInitiative', type: 'init' },
-		{ id: 'dnd5e.preRollAbilityCheck', type: 'check' },
+		{ id: `dnd5e.preRollAbilityCheck${abilityRollHookSuffix}`, type: 'check' },
 		{ id: 'dnd5e.preRollAttack', type: 'attack' },
 		{ id: 'dnd5e.preRollDamage', type: 'damage' },
 		{ id: 'dnd5e.preRollHitDie', type: 'hitDie' },
-		{ id: 'dnd5e.preRollSavingThrow', type: 'save' },
+		{ id: `dnd5e.preRollSavingThrow${abilityRollHookSuffix}`, type: 'save' },
 		{ id: 'dnd5e.preUseActivity', type: 'use' },
 		{ id: 'dnd5e.preActivityConsumption', type: 'preActivityConsumption' },
 		{ id: 'dnd5e.postUseActivity', type: 'postUse' },

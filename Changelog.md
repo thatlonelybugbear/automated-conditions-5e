@@ -1,3 +1,8 @@
+## 14.612.3
+
+- Fixed save advantage granted by another actor getting lost when Midi-QOL handles a save.
+- With Midi-QOL active, maximize and minimize now respect roll bounds on saves and checks. Automatic results still run standalone updates and skip resource costs for modifiers that did not apply.
+
 ## 14.612.2.1
 
 - Fixed the condition editor inserting invalid comparisons when selecting values such as a weapon's base type, an activity type, a creature type, or a Hit Die size.

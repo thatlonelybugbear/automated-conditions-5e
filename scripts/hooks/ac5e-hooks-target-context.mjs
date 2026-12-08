@@ -7,7 +7,9 @@ export function getMessageTargets(messageLike) {
 
 export function getTargets({ message } = {}, deps) {
 	const explicitMessage = message?.document ?? message;
-	const preTargets = getMessageTargets(explicitMessage) ?? deps.getMessageFlagScope(explicitMessage, deps.Constants.MODULE_ID)?.optionsSnapshot?.targets;
+	const nativeTargets = getMessageTargets(explicitMessage);
+	if (nativeTargets.length) return nativeTargets;
+	const preTargets = deps.getMessageFlagScope(explicitMessage, deps.Constants.MODULE_ID)?.optionsSnapshot?.targets;
 	if (Array.isArray(preTargets) && preTargets.length) return preTargets;
 	return [];
 }

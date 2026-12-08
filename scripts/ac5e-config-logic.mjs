@@ -601,9 +601,10 @@ export function _getConfig(config, dialog, hookType, tokenId, targetId, options 
 	const { deferD20KeypressToMidi, useMidiD20Attribution } = _getD20TooltipOwnership(ac5eConfig, { midiRoller });
 	ac5eConfig.preAC5eConfig.deferD20KeypressToMidi = deferD20KeypressToMidi;
 	const d20RollerLabel = useMidiD20Attribution ? roller : 'Core';
-	const returnEarly = !deferD20KeypressToMidi && skipDialogNormal && (skipDialogAdvantage || skipDialogDisadvantage);
-	const keypressAdvantageSource = !deferD20KeypressToMidi && skipDialogAdvantage && !returnEarly;
-	const keypressDisadvantageSource = !deferD20KeypressToMidi && skipDialogDisadvantage && !returnEarly;
+	const useD20Keypress = !deferD20KeypressToMidi && !config?.rolls?.[0]?.options?.midiAutoResult;
+	const returnEarly = useD20Keypress && skipDialogNormal && (skipDialogAdvantage || skipDialogDisadvantage);
+	const keypressAdvantageSource = useD20Keypress && skipDialogAdvantage && !returnEarly;
+	const keypressDisadvantageSource = useD20Keypress && skipDialogDisadvantage && !returnEarly;
 	if (returnEarly) {
 		const explicitKeypressAction =
 			midiRoller && hookType === 'attack' && skipDialogAdvantage && skipDialogDisadvantage ? 'normal'
@@ -644,11 +645,11 @@ export function _getConfig(config, dialog, hookType, tokenId, targetId, options 
 		if (settings.debug && ac5eConfig.returnEarly) console.warn('AC5E_getConfig returning early', { ac5eConfig });
 		if (ac5eConfig.returnEarly) return ac5eConfig;
 	}
-	if (skipDialogAdvantage && !deferD20KeypressToMidi && !returnEarly) {
+	if (keypressAdvantageSource) {
 		if (hookType === 'damage') ac5eConfig.subject.critical.push('Keypress');
 		else ac5eConfig.subject.advantage.push('Keypress');
 	}
-	if (skipDialogDisadvantage && !deferD20KeypressToMidi && !returnEarly) {
+	if (keypressDisadvantageSource) {
 		if (hookType === 'damage') ac5eConfig.subject.noCritical.push('Keypress');
 		else ac5eConfig.subject.disadvantage.push('Keypress');
 	}

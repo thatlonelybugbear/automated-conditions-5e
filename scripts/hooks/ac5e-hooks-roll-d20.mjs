@@ -27,7 +27,7 @@ export function preRollSavingThrow(config, dialog, message, hook, deps) {
 		applyHookState: ({ ac5eConfig }) => prepareWavesCover(ac5eConfig, config, { sourceToken: opponentToken, targetTokens: [subjectToken], ability }),
 		captureBaseline: deps.captureFrozenD20Baseline,
 	});
-	forceDialogConfigureForOptins(ac5eConfig, config, dialog, hook, message);
+	if (!config.rolls?.[0]?.options?.midiAutoResult) forceDialogConfigureForOptins(ac5eConfig, config, dialog, hook, message);
 	return ac5eConfig;
 }
 
@@ -58,7 +58,7 @@ export function preRollAbilityCheck(config, dialog, message, hook, reEval, deps)
 		deps,
 		captureBaseline: deps.captureFrozenD20Baseline,
 	});
-	forceDialogConfigureForOptins(ac5eConfig, config, dialog, hook, message);
+	if (!config.rolls?.[0]?.options?.midiAutoResult) forceDialogConfigureForOptins(ac5eConfig, config, dialog, hook, message);
 	if (deps.hookDebugEnabled('preRollAbilityCheckHook')) console.warn('AC5E._preRollAbilityCheck', { ac5eConfig });
 	return ac5eConfig;
 }

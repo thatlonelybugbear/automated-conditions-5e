@@ -12,6 +12,10 @@ export function postRollConfiguration(rolls, config, dialog, message, hook, deps
 	syncRollReferencesToConfig(rolls, config);
 	const options = config.options ?? {};
 	const ac5eConfig = getPostRollAc5eConfig(rolls, config, dialog);
+	if (rolls?.[0]?.options?.midiAutoResult) {
+		applyPendingUsesIfNeeded(ac5eConfig, rolls);
+		return true;
+	}
 	if (rolls?.length && _filterOptinEntries([
 		...(ac5eConfig?.subject?.info ?? []),
 		...(ac5eConfig?.opponent?.info ?? []),

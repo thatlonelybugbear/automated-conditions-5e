@@ -625,15 +625,15 @@ export function onStatusEffectOverridesRegistrySettingUpdate(setting) {
 	loadPersistentStatusEffectOverrides(setting?.value ?? setting?._source?.value ?? null);
 }
 
-export function _ac5eChecks({ ac5eConfig, subjectToken, opponentToken }) {
+export function _ac5eChecks({ ac5eConfig, subjectToken, opponentToken, updatesOnly = false }) {
 	captureRollTokenDocuments(ac5eConfig.options, _safeFromUuidSync(ac5eConfig.options.sourceActorUuid), { subjectToken, opponentToken });
 	subjectToken = getTokenPlaceable(getTokenDocument(ac5eConfig.options.sourceTokenUuid) ?? subjectToken);
 	opponentToken = ac5eConfig.options._ac5eSourceOnly ? null : getTokenPlaceable(getTokenDocument(ac5eConfig.options.targetTokenUuid) ?? opponentToken);
 	const timingStart = performance.now();
 	//ac5eConfig.options {ability, activity, distance, hook, skill, tool, isConcentration, isDeathSave, isInitiative}
 	const checksCache = ac5eConfig.options._ac5eHookChecksCache ?? (ac5eConfig.options._ac5eHookChecksCache = {});
-	const cacheKey = getChecksCacheKey({ ac5eConfig, subjectToken, opponentToken });
-	const canReuseChecks = ac5eConfig?.reEval?.requiresFlagReEvaluation === false;
+	const cacheKey = updatesOnly ? null : getChecksCacheKey({ ac5eConfig, subjectToken, opponentToken });
+	const canReuseChecks = !updatesOnly && ac5eConfig?.reEval?.requiresFlagReEvaluation === false;
 	if (canReuseChecks && cacheKey && checksCache[cacheKey]) {
 		recordChecksReuseStat('hit');
 		applyChecksSnapshot(ac5eConfig, checksCache[cacheKey]);
@@ -765,7 +765,7 @@ export function _ac5eChecks({ ac5eConfig, subjectToken, opponentToken }) {
 	}
 	const statusesCompletedAt = performance.now();
 
-	ac5eConfig = ac5eFlags({ ac5eConfig, subjectToken, opponentToken, evaluationData: statusEvaluationData });
+	ac5eConfig = ac5eFlags({ ac5eConfig, subjectToken, opponentToken, evaluationData: statusEvaluationData, updatesOnly });
 	const flagsCompletedAt = performance.now();
 	if (settings.automateStatuses) addSyntheticVisibilityAttackOptins(ac5eConfig, subjectToken, opponentToken);
 	const visibilityCompletedAt = performance.now();
@@ -1496,7 +1496,7 @@ function automatedItemsTables({ ac5eConfig, subjectToken, opponentToken }) {
 // 	}
 // }
 
-function ac5eFlags({ ac5eConfig, subjectToken, opponentToken, evaluationData: existingEvaluationData }) {
+function ac5eFlags({ ac5eConfig, subjectToken, opponentToken, evaluationData: existingEvaluationData, updatesOnly }) {
 	const options = ac5eConfig.options;
 	const { ability, activity, distance, hook, skill, tool, isConcentration, isDeathSave, isInitiative } = options;
 	const subject = subjectToken?.actor ?? _safeFromUuidSync(ac5eConfig.options.sourceActorUuid);
@@ -1612,6 +1612,8 @@ function ac5eFlags({ ac5eConfig, subjectToken, opponentToken, evaluationData: ex
 
 	const validFlags = [];
 	const pushUniqueValidFlag = (entry) => {
+		// Midi's automatic result bypasses roll changes. Keep standalone updates and their costs.
+		if (updatesOnly && !(entry?.mode === 'info' && entry.updateTarget && !entry.enforceMode && !entry.cancel)) return;
 		if (!entry?.id) {
 			validFlags.push(entry);
 			return;
