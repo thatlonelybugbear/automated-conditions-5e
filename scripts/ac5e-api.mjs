@@ -18,6 +18,8 @@ import {
 	_resolveUuidString,
 	_resolveEffectOriginContext,
 	_safeFromUuidSync,
+	normalizeCadence,
+	normalizeLegacyCadenceAssignment,
 } from './ac5e-helpers.mjs';
 import { _parseAddToSpec } from './ac5e-addTo.mjs';
 import { _createEvaluationSandbox, _raceOrType } from './ac5e-runtimeLogic.mjs';
@@ -208,16 +210,6 @@ function _normalizeUsageRuleMode(mode) {
 	return aliases[parsed] ?? null;
 }
 
-function _normalizeUsageRuleCadence(value) {
-	if (value == null) return null;
-	const token = String(value).trim().toLowerCase();
-	if (!token) return null;
-	if (token === 'onceperturn' || token === 'turn') return 'oncePerTurn';
-	if (token === 'onceperround' || token === 'round') return 'oncePerRound';
-	if (token === 'oncepercombat' || token === 'combat' || token === 'encounter') return 'oncePerCombat';
-	return null;
-}
-
 function _normalizeUsageRuleScope(value) {
 	const token = typeof value === 'string'
 		? value.trim().toLowerCase()
@@ -241,7 +233,7 @@ function _parseUsageRuleDefinition(definition = {}) {
 	if (!mode) return null;
 	const target = _normalizeUsageRuleTarget(definition.target ?? definition.actorType);
 	if (!target) return null;
-	const cadence = _normalizeUsageRuleCadence(definition.cadence);
+	const cadence = normalizeCadence(definition.cadence);
 	const name = typeof definition.name === 'string' ? definition.name.trim() : undefined;
 	const description = typeof definition.description === 'string' ? definition.description.trim() : undefined;
 	const condition =
@@ -489,7 +481,7 @@ function showUsageRuleKeys() {
 		optin: 'Boolean: exposes the rule as an optional opt-in entry in supported roll dialogs.',
 		criticalStatic: 'Boolean: for extraDice rules, applies the bonus normally but prevents it from being doubled on critical hits.',
 		partialConsume: 'Boolean: for usesCount rules, allows bounded counters to consume only the remaining available amount instead of failing when the full requested amount is not available.',
-		cadence: 'String: once-per cadence. Supported values: "oncePerTurn", "oncePerRound", and "oncePerCombat".',
+		cadence: 'String: once-per cadence. Supports "oncePerTurn", "oncePerRound", and "oncePerCombat", plus each with the "PerTarget" suffix.',
 		chance: 'String|Number: optional chance gate evaluated before applying the rule.',
 		addTo: 'String|String[]|Object: optional addTo target spec for compatible modes. Supports base, bonus, all, global, types(fire,cold), !types(poison,acid), and combined clauses such as base,!types(force).',
 		convertAdvantage: 'Boolean: when true, converts native advantage into AC5E-driven behavior for this rule even if the world override is off.',
@@ -826,16 +818,6 @@ function _enumKeyByValue(enumObject, value) {
 	return match?.[0] ?? null;
 }
 
-function _normalizeCadenceToken(value) {
-	if (value == null) return null;
-	const token = String(value).trim().toLowerCase();
-	if (!token) return null;
-	if (token === 'onceperturn' || token === 'turn') return 'oncePerTurn';
-	if (token === 'onceperround' || token === 'round') return 'oncePerRound';
-	if (token === 'oncepercombat' || token === 'combat' || token === 'encounter') return 'oncePerCombat';
-	return null;
-}
-
 function _splitKeywordFragments(value) {
 	if (typeof value !== 'string') return [];
 	return value
@@ -1046,6 +1028,9 @@ export function lintAc5eFlags({ log = true, includeDisabled = true, includeScene
 		'onceperturn',
 		'onceperround',
 		'oncepercombat',
+		'onceperturnpertarget',
+		'onceperroundpertarget',
+		'oncepercombatpertarget',
 		'optin',
 		'outofrangefail',
 		'override',
@@ -1220,7 +1205,7 @@ export function lintAc5eFlags({ log = true, includeDisabled = true, includeScene
 					}
 
 					if (keyword === 'cadence') {
-						const cadence = _normalizeCadenceToken(keywordValue);
+						const cadence = normalizeLegacyCadenceAssignment(fragment);
 						if (!cadence) {
 							pushFinding({
 								severity: 'warn',
@@ -1415,10 +1400,10 @@ export function lintAc5eFlags({ log = true, includeDisabled = true, includeScene
 				});
 			}
 
-			const hasCadenceToken = fragments.some((fragment) => Boolean(_normalizeCadenceToken(fragment)));
+			const hasCadenceToken = fragments.some((fragment) => Boolean(normalizeCadence(fragment)));
 			if (!hasCadenceToken && !parsedKeywords.some(({ keyword }) => keyword === 'cadence')) {
 				const cadenceValue = _extractFlagKeywordValue(rawValue, 'cadence');
-				if (cadenceValue && !_normalizeCadenceToken(cadenceValue)) {
+				if (cadenceValue && !normalizeLegacyCadenceAssignment(`cadence=${cadenceValue}`)) {
 					pushFinding({
 						severity: 'warn',
 						code: 'invalidCadence',

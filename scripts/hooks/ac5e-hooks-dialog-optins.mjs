@@ -574,6 +574,9 @@ function getCadenceLabelSuffix(cadence) {
 		oncePerTurn: 'AC5E.OptinCadence.OncePerTurn',
 		oncePerRound: 'AC5E.OptinCadence.OncePerRound',
 		oncePerCombat: 'AC5E.OptinCadence.OncePerCombat',
+		oncePerTurnPerTarget: 'AC5E.OptinCadence.OncePerTurnPerTarget',
+		oncePerRoundPerTarget: 'AC5E.OptinCadence.OncePerRoundPerTarget',
+		oncePerCombatPerTarget: 'AC5E.OptinCadence.OncePerCombatPerTarget',
 	};
 	const key = keyMap[cadence];
 	if (!key) return '';
@@ -583,6 +586,9 @@ function getCadenceLabelSuffix(cadence) {
 		oncePerTurn: '(1/turn)',
 		oncePerRound: '(1/round)',
 		oncePerCombat: '(1/combat)',
+		oncePerTurnPerTarget: '(1/turn/target)',
+		oncePerRoundPerTarget: '(1/round/target)',
+		oncePerCombatPerTarget: '(1/combat/target)',
 	};
 	return fallback[cadence] ?? '';
 }

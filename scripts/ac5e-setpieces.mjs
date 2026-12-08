@@ -26,6 +26,8 @@ import {
 	_sleep,
 	_safeFromUuidSync,
 	_resolveEffectOriginContext,
+	normalizeCadence,
+	normalizeLegacyCadenceAssignment,
 } from './ac5e-helpers.mjs';
 import { consumeSpellSlot, getMaxSpellSlotLevel, getSpellSlotChoices, parseSpellSlotTarget } from './ac5e-spell-slots.mjs';
 import { _parseAddToSpec, _stringifyAddToSpec } from './ac5e-addTo.mjs';
@@ -115,16 +117,6 @@ function _preserveStandaloneSignedDiceFormula(expression) {
 	return signedDicePattern.test(unsigned) ? `${trimmed[0]}${unsigned}` : null;
 }
 
-function _normalizeCadenceKey(value) {
-	if (value == null) return null;
-	const token = String(value).trim().toLowerCase();
-	if (!token) return null;
-	if (token === 'onceperturn' || token === 'turn') return 'oncePerTurn';
-	if (token === 'onceperround' || token === 'round') return 'oncePerRound';
-	if (token === 'oncepercombat' || token === 'combat' || token === 'encounter') return 'oncePerCombat';
-	return null;
-}
-
 function _extractCadenceFromValue(value) {
 	if (typeof value !== 'string') return null;
 	const fragments = value
@@ -132,12 +124,9 @@ function _extractCadenceFromValue(value) {
 		.map((part) => part.trim())
 		.filter(Boolean);
 	for (const fragment of fragments) {
-		const normalized = _normalizeCadenceKey(fragment);
+		const normalized = normalizeCadence(fragment);
 		if (normalized) return normalized;
-		const [rawKey, ...rest] = fragment.split('=');
-		if (!rawKey || !rest.length) continue;
-		if (rawKey.trim().toLowerCase() !== 'cadence') continue;
-		const parsed = _normalizeCadenceKey(rest.join('=').trim());
+		const parsed = normalizeLegacyCadenceAssignment(fragment);
 		if (parsed) return parsed;
 	}
 	return null;
@@ -404,12 +393,20 @@ function _resolveNextCombatCadenceStep(combat, update = {}) {
 	return { nextRound, nextTurn, nextCombatantId, hasRoundUpdate, hasTurnUpdate };
 }
 
-function _isCadenceUseBlocked({ cadence, id, pendingUses = [] } = {}) {
-	const cadenceKey = _normalizeCadenceKey(cadence);
+function _getCadenceUseKey(cadence, id, targetActorUuid) {
+	const cadenceKey = cadence ? cadence.replace(/PerTarget$/, '') : cadence;
+	if (cadence === cadenceKey) return { cadenceKey, id };
+	if (!targetActorUuid) return null;
+	return { cadenceKey, id: `${id}:target:${targetActorUuid}` };
+}
+
+function _isCadenceUseBlocked({ cadence, id, cadenceKey, cadenceId, pendingUses = [] }) {
 	if (!cadenceKey || !id) return false;
 	const combat = game.combat;
 	if (!combat?.active) return cadenceKey === 'oncePerCombat';
-	const pendingBlocked = Array.isArray(pendingUses) && pendingUses.some((entry) => entry?.id === id && _normalizeCadenceKey(entry?.cadence) === cadenceKey);
+	const pendingBlocked = pendingUses.some((entry) =>
+		(entry.cadenceId ?? entry.id) === cadenceId && normalizeCadence(entry.cadence) === cadence,
+	);
 	if (pendingBlocked) {
 		if (ac5e?.debug?.auraCadenceOptins && String(id).includes(':aura:')) {
 			console.warn('AC5E aura cadence blocked by pending use', {
@@ -425,7 +422,7 @@ function _isCadenceUseBlocked({ cadence, id, pendingUses = [] } = {}) {
 	const state = _getCadenceState(combat);
 	const bucket = state?.used?.[cadenceKey];
 	if (!bucket || typeof bucket !== 'object') return false;
-	const entry = _getCadenceBucketEntry(bucket, id);
+	const entry = _getCadenceBucketEntry(bucket, cadenceId);
 	if (!entry) return false;
 	if (ac5e?.debug?.auraCadenceOptins && String(id).includes(':aura:')) {
 		console.warn('AC5E aura cadence blocked by recorded state', {
@@ -451,13 +448,14 @@ async function _recordCadencePendingUses(pendingUses = []) {
 	const combatantId = combat.combatant?.id ?? null;
 	let changed = false;
 	for (const entry of cadenceEntries) {
-		const cadence = _normalizeCadenceKey(entry.cadence);
+		const cadence = normalizeCadence(entry.cadence)?.replace(/PerTarget$/, '');
 		if (!cadence) continue;
 		const bucket = state.used[cadence] ?? (state.used[cadence] = {});
 		const cadenceTurn = _toFiniteNumberOrNull(entry?.cadenceTurn);
 		const cadenceCombatantId = entry?.cadenceCombatantId ?? null;
-		_setCadenceBucketEntry(bucket, entry.id, {
-			id: entry.id,
+		const cadenceId = entry.cadenceId ?? entry.id;
+		_setCadenceBucketEntry(bucket, cadenceId, {
+			id: cadenceId,
 			name: entry.name ?? entry.id,
 			round,
 			usedRound: round,
@@ -1689,6 +1687,9 @@ function ac5eFlags({ ac5eConfig, subjectToken, opponentToken, evaluationData: ex
 		'onceperturn',
 		'onceperround',
 		'oncepercombat',
+		'onceperturnpertarget',
+		'onceperroundpertarget',
+		'oncepercombatpertarget',
 		'optin',
 		'optinid',
 		'preselected',
@@ -1773,7 +1774,7 @@ function ac5eFlags({ ac5eConfig, subjectToken, opponentToken, evaluationData: ex
 					continue;
 				}
 				if (keyword === 'cadence') {
-					const normalizedCadence = _normalizeCadenceKey(keywordValue);
+					const normalizedCadence = normalizeLegacyCadenceAssignment(fragment);
 					if (!normalizedCadence) warnKeywordIssue({ token: keywordValue || keyword, reason: 'invalid cadence value', actorName, effect, change, changeIndex });
 				}
 				if (keyword === 'chance') {
@@ -3525,7 +3526,13 @@ function handleUses({ actorType, change, effect, evalData, updateArrays, debug, 
 	const effectId = effect.uuid ?? effect.id;
 	const baseId = `${effectId}:${changeIndex}:${hook}`;
 	const id = actorType === 'aura' && auraTokenUuid ? `${effectId}:${changeIndex}:${hook}:aura:${auraTokenUuid}` : `${effectId}:${changeIndex}:${hook}:${actorType}`;
-	if (_isCadenceUseBlocked({ cadence, id, pendingUses: updateArrays?.pendingUses })) return false;
+	const targetActorUuid = evalData.ac5eConfig?.options?._ac5eSourceOnly
+		? undefined
+		: evalData.opponentActor?.actorUuid ?? evalData.opponentActorUuid;
+	const cadenceUse = _getCadenceUseKey(cadence, id, targetActorUuid);
+	if (!cadenceUse || _isCadenceUseBlocked({
+		cadence, id, cadenceKey: cadenceUse.cadenceKey, cadenceId: cadenceUse.id, pendingUses: updateArrays?.pendingUses,
+	})) return false;
 	const isTransfer = effect.transfer;
 	if (isOnce && !isTransfer) {
 		if (isOwner) effectDeletions.push({ name: effect.name, uuid: effect.uuid });
@@ -4156,6 +4163,7 @@ function handleUses({ actorType, change, effect, evalData, updateArrays, debug, 
 			baseId,
 			name: effect.name,
 			cadence,
+			cadenceId: cadence?.endsWith('PerTarget') ? cadenceUse.id : undefined,
 			cadenceTurn: cadenceAnchor.turn,
 			cadenceCombatantId: cadenceAnchor.combatantId,
 			optin: isOptin,

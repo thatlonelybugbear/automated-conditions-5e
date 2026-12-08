@@ -42,13 +42,13 @@ import { collectAc5eEffectValueFormData, mergeAc5eEffectValueFormData, parseAc5e
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
-const COMMON_TOGGLE_FIELDS = ['optin', 'once', 'oncePerTurn', 'oncePerRound', 'oncePerCombat', 'itemLimited'];
+const COMMON_TOGGLE_FIELDS = ['optin', 'once', 'oncePerTurn', 'oncePerRound', 'oncePerCombat', 'oncePerTurnPerTarget', 'oncePerRoundPerTarget', 'oncePerCombatPerTarget', 'itemLimited'];
 const AURA_TOGGLE_FIELDS = ['allies', 'enemies', 'includeSelf', 'singleAura', 'wallsBlock'];
 const CONDITIONAL_TOGGLE_FIELDS = ['partialConsume'];
 const RANGE_TOGGLE_FIELDS = ['longDisadvantage', 'noLongDisadvantage', 'nearbyFoeDisadvantage', 'noNearbyFoeDisadvantage', 'outOfRangeFail', 'noOutOfRangeFail'];
 const RANGE_VALUE_FIELDS = ['short', 'long', 'reach', 'bonus'];
 const OPTIONAL_FIELD_NAMES = ['name', 'description', 'usesCount'];
-const CADENCE_TOGGLE_FIELDS = ['once', 'oncePerTurn', 'oncePerRound', 'oncePerCombat'];
+const CADENCE_TOGGLE_FIELDS = ['once', 'oncePerTurn', 'oncePerRound', 'oncePerCombat', 'oncePerTurnPerTarget', 'oncePerRoundPerTarget', 'oncePerCombatPerTarget'];
 const DEFAULT_USESCOUNT_SCALING = { min: 1, max: 1, step: 1 };
 const SPELL_SLOT_USESCOUNT_ENTRIES = [
 	'spell[slot,pact]',
@@ -4781,12 +4781,11 @@ function hasNamedInput(root, name) {
 }
 
 function buildCadenceOptions(selectedValue = '') {
-	return [
-		{ value: 'once', label: game.i18n.localize('AC5E.EffectValueEditor.Cadence.Once'), selected: selectedValue === 'once' },
-		{ value: 'oncePerTurn', label: game.i18n.localize('AC5E.EffectValueEditor.Cadence.OncePerTurn'), selected: selectedValue === 'oncePerTurn' },
-		{ value: 'oncePerRound', label: game.i18n.localize('AC5E.EffectValueEditor.Cadence.OncePerRound'), selected: selectedValue === 'oncePerRound' },
-		{ value: 'oncePerCombat', label: game.i18n.localize('AC5E.EffectValueEditor.Cadence.OncePerCombat'), selected: selectedValue === 'oncePerCombat' },
-	];
+	return CADENCE_TOGGLE_FIELDS.map(value => ({
+		value,
+		label: game.i18n.localize(`AC5E.EffectValueEditor.Cadence.${value[0].toUpperCase()}${value.slice(1)}`),
+		selected: selectedValue === value,
+	}));
 }
 
 function applyCadenceMode(data, mode) {

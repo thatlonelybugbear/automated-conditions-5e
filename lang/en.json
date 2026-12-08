@@ -283,6 +283,9 @@
 	"AC5E.OptinCadence.OncePerTurn": "(1/turn)",
 	"AC5E.OptinCadence.OncePerRound": "(1/round)",
 	"AC5E.OptinCadence.OncePerCombat": "(1/combat)",
+	"AC5E.OptinCadence.OncePerTurnPerTarget": "(1/turn/target)",
+	"AC5E.OptinCadence.OncePerRoundPerTarget": "(1/round/target)",
+	"AC5E.OptinCadence.OncePerCombatPerTarget": "(1/combat/target)",
 	"AC5E.OptinSpellSlot.EditorHint": "Use spell[slot,pact], spell[slot], or spell[pact] with optin. The actor's available pools appear in a dropdown. Consumption is always one slot. Enable Scaling to restrict slot levels with Min and Max; these bounds also apply to Pact slots.",
 	"AC5E.OptinSpellSlot.Unavailable": "AC5E: {actor} no longer has the selected {slot} slot available at its selected level. Slot consumption was skipped.",
 	"AC5E.OptinSpellSlot.Choice": "Spell slot to consume",
@@ -625,7 +628,10 @@
 			"Once": "Once",
 			"OncePerTurn": "Once Per Turn",
 			"OncePerRound": "Once Per Round",
-			"OncePerCombat": "Once Per Combat"
+			"OncePerCombat": "Once Per Combat",
+			"OncePerTurnPerTarget": "Once Per Turn Per Target",
+			"OncePerRoundPerTarget": "Once Per Round Per Target",
+			"OncePerCombatPerTarget": "Once Per Combat Per Target"
 		},
 		"Button": {
 			"Apply": "Apply",

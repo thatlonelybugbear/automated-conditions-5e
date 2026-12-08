@@ -532,14 +532,23 @@ function _safeUuid(document) {
 	return document?.uuid ?? document?.document?.uuid;
 }
 
-function _normalizeCadenceToken(value) {
+export function normalizeCadence(value) {
 	if (value == null) return null;
 	const token = String(value).trim().toLowerCase();
 	if (!token) return null;
 	if (token === 'onceperturn' || token === 'turn') return 'oncePerTurn';
 	if (token === 'onceperround' || token === 'round') return 'oncePerRound';
 	if (token === 'oncepercombat' || token === 'combat' || token === 'encounter') return 'oncePerCombat';
+	if (token === 'onceperturnpertarget') return 'oncePerTurnPerTarget';
+	if (token === 'onceperroundpertarget') return 'oncePerRoundPerTarget';
+	if (token === 'oncepercombatpertarget') return 'oncePerCombatPerTarget';
 	return null;
+}
+
+// Retain the short assignment aliases documented for existing effects.
+export function normalizeLegacyCadenceAssignment(fragment) {
+	const match = /^cadence\s*=\s*(turn|round|combat|encounter)$/i.exec(fragment.trim());
+	return match ? normalizeCadence(match[1]) : null;
 }
 
 function _extractRuleMetadata(value) {
@@ -565,7 +574,7 @@ function _extractRuleMetadata(value) {
 			itemLimited = true;
 			continue;
 		}
-		const fragmentCadence = _normalizeCadenceToken(normalizedFragment);
+		const fragmentCadence = normalizeCadence(normalizedFragment);
 		if (fragmentCadence) {
 			cadence = fragmentCadence;
 			continue;
@@ -582,7 +591,7 @@ function _extractRuleMetadata(value) {
 		else if (key === 'condition') condition = parsedValue;
 		else if (key === 'optinid') optinId = parsedValue;
 		else if (key === 'cadence') {
-			const parsedCadence = _normalizeCadenceToken(parsedValue);
+			const parsedCadence = normalizeLegacyCadenceAssignment(fragment);
 			if (parsedCadence) cadence = parsedCadence;
 		}
 	}
