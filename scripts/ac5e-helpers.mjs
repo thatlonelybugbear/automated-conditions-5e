@@ -3223,6 +3223,10 @@ function sizeWarnings(targetCount, setting) {
 	else console.warn(message);
 }
 
+export function isEffectApplicationFlagDisabled(key) {
+	return /^flags\.(?:ac5e|automated-conditions-5e)\.allowEffectApplication$/i.test(String(key ?? '').trim()) && _activeModule('dae');
+}
+
 export function _generateAC5eFlags() {
 	const moduleFlagScope = `flags.${Constants.MODULE_ID}`;
 	const deprecatedGrantsModifyDCKey = new RegExp(`^${moduleFlagScope.replace('.', '\\.')}\\.grants\\.(?:save|concentration|death|check|skill|tool|ACTIONTYPE)\\.modifyDC$`, 'i');

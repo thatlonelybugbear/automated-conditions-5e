@@ -1,4 +1,4 @@
-import { _generateAC5eFlags } from '../ac5e-helpers.mjs';
+import { _generateAC5eFlags, isEffectApplicationFlagDisabled } from '../ac5e-helpers.mjs';
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const MODE_ROWS = [
@@ -9,6 +9,7 @@ const MODE_ROWS = [
 ];
 const MAIN_MODES = MODE_ROWS.flat();
 const GENERIC_MODES = ['allowEffectApplication', 'crossbowExpert', 'sharpShooter'];
+const DAE_DISABLED_HINT = 'AC5E.FlagPicker.DisabledWithDAE';
 
 function getModeActions(flags, mode, scope) {
 	return new Set(flags.filter(flag => flag.mode === mode && (!scope || flag.scope === scope)).map(flag => flag.action));
@@ -44,7 +45,7 @@ export class AC5EFlagPicker extends HandlebarsApplicationMixin(ApplicationV2) {
 	constructor({ key, onSelect }, options = {}) {
 		super(options);
 		this.flags = getSelectableFlags();
-		const current = this.flags.find(flag => flag.key === normalizeFlagKey(key));
+		const current = this.flags.find(flag => flag.key === normalizeFlagKey(key) && !isEffectApplicationFlagDisabled(flag.key));
 		this.selection = current ? { scope: current.scope, action: current.action, mode: current.mode } : { scope: 'source' };
 		this.onSelect = onSelect;
 	}
@@ -53,9 +54,10 @@ export class AC5EFlagPicker extends HandlebarsApplicationMixin(ApplicationV2) {
 		const context = await super._prepareContext(options);
 		const selected = this.flags.find(flag => ['scope', 'action', 'mode'].every(row => flag[row] === (this.selection[row] ?? (row === 'action' ? '' : undefined))));
 		const finalModeSelected = !!selected;
+		const effectApplicationDisabled = isEffectApplicationFlagDisabled('flags.ac5e.allowEffectApplication');
 		const genericUnavailable = (!!this.selection.mode && MAIN_MODES.includes(this.selection.mode)) || (this.selection.action !== undefined && this.selection.action !== '');
 		return {
-			...context, listId: `${this.id}-flags`, selectedKey: selected?.key,
+			...context, listId: `${this.id}-flags`, selectedKey: isEffectApplicationFlagDisabled(selected?.key) ? undefined : selected?.key,
 			flagPreview: ['flags.automated-conditions-5e', this.selection.scope === 'source' ? '' : this.selection.scope, this.selection.action, this.selection.mode].filter(Boolean).join('.'),
 			rows: [{ row: 'scope' }, { row: 'action' }, { row: 'mode', generic: false }, { row: 'mode', generic: true }].map(({ row, generic }) => {
 				const values = [...new Set(this.flags.filter(flag => row !== 'mode' || !MAIN_MODES.includes(flag.mode) === generic).map(flag => flag[row]))];
@@ -64,11 +66,12 @@ export class AC5EFlagPicker extends HandlebarsApplicationMixin(ApplicationV2) {
 					: MODE_ROWS;
 				const disabled = row === 'mode' && (generic ? genericUnavailable : !!this.selection.mode && !MAIN_MODES.includes(this.selection.mode));
 				return {
-					label: `AC5E.FlagPicker.${generic ? 'Generic' : row}`, disabled,
+					label: `AC5E.FlagPicker.${generic ? 'Generic' : row}`,
 					buttons: groups.flatMap((group, groupIndex) => group.filter(value => values.includes(value)).map((value, index) => ({
 					row, value, label: value || game.i18n.localize('AC5E.FlagPicker.NoAction'),
 					breakBefore: groupIndex > 0 && index === 0,
 					selected: this.selection[row] === value,
+					disabledHint: row === 'mode' && value === 'allowEffectApplication' && effectApplicationDisabled ? DAE_DISABLED_HINT : undefined,
 					disabled: disabled || (row === 'mode' && finalModeSelected && value !== selected.mode) || !this.flags.some(flag => flag[row] === value && Object.entries(this.selection).every(([other, choice]) => other === row || flag[other] === choice)),
 					}))),
 				};
@@ -92,7 +95,10 @@ export class AC5EFlagPicker extends HandlebarsApplicationMixin(ApplicationV2) {
 				option.id = `${this.id}-option-${results.childElementCount}`;
 				option.setAttribute('role', 'option');
 				option.textContent = flag.key;
-				option.addEventListener('click', () => this.select(flag.key));
+				if (isEffectApplicationFlagDisabled(flag.key)) {
+					option.setAttribute('aria-disabled', 'true');
+					option.dataset.tooltip = game.i18n.localize(DAE_DISABLED_HINT);
+				} else option.addEventListener('click', () => this.select(flag.key));
 				results.append(option);
 			}
 			results.hidden = !results.childElementCount;
@@ -133,6 +139,7 @@ export class AC5EFlagPicker extends HandlebarsApplicationMixin(ApplicationV2) {
 	}
 
 	static choose(_event, target) {
+		if (target.getAttribute('aria-disabled') === 'true') return;
 		const { row, value } = target.dataset;
 		if (this.selection[row] === value) {
 			delete this.selection[row];
@@ -154,6 +161,7 @@ export class AC5EFlagPicker extends HandlebarsApplicationMixin(ApplicationV2) {
 	}
 
 	async select(key) {
+		if (isEffectApplicationFlagDisabled(key)) return;
 		await this.onSelect(key);
 		await this.close();
 	}

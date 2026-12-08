@@ -10,6 +10,7 @@ import {
 	_getLightLevel,
 	_hasItem,
 	_reindexFlagRegistryActor,
+	isEffectApplicationFlagDisabled,
 } from './ac5e-helpers.mjs';
 import { _createEvaluationSandbox, _raceOrType } from './ac5e-runtimeLogic.mjs';
 import { _renderHijack, _renderSettings, _rollFunctions } from './ac5e-hooks.mjs';
@@ -48,7 +49,7 @@ function ac5eRegisterOnInit() {
 	registerAc5eActiveEffectChangeType();
 	registerQueries();
 	registerKeybindings();
-	daeFlags = _generateAC5eFlags();
+	daeFlags = _generateAC5eFlags().filter(key => !isEffectApplicationFlagDisabled(key));
 	Hooks.on('dae.setFieldData', (fieldData) => {
 		if (game.settings.get(Constants.MODULE_ID, Settings.FLAG_SELECTION) === 'legacy') fieldData.AC5E = daeFlags;
 	});

@@ -7,6 +7,7 @@
 	"AC5E.FlagPicker.Generic": "Generic flags",
 	"AC5E.FlagPicker.NoAction": "No action type",
 	"AC5E.FlagPicker.Unavailable": "Unavailable with the current selections. Click a selected button to clear it.",
+	"AC5E.FlagPicker.DisabledWithDAE": "Disabled when DAE is active. Use DAE's filters instead.",
 	"AC5E.FlagPicker.Continue": "Continue to editor",
 	"AC5E.FlagPicker.Change": "Change flag",
 	"AC5E.FlagPicker.SettingName": "AC5e flag selection",

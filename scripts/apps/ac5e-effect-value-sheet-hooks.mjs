@@ -231,11 +231,11 @@ function refreshEditorButtons(app, root) {
 			continue;
 		}
 		if (existingButton) continue;
-		addEditorButton({ app, row, keyInput, valueInput });
+		addEditorButton({ app, row, valueInput });
 	}
 }
 
-function addEditorButton({ app, row, keyInput, valueInput }) {
+function addEditorButton({ app, row, valueInput }) {
 	const wrapper = ensureValueEditorWrapper(valueInput);
 	const button = document.createElement('button');
 	button.type = 'button';
@@ -244,12 +244,16 @@ function addEditorButton({ app, row, keyInput, valueInput }) {
 	button.setAttribute('aria-label', 'AC5E Effect Value Editor');
 	button.addEventListener('click', (event) => {
 		event.preventDefault();
+		const currentValueInput = wrapper.querySelector('input, textarea');
+		if (!currentValueInput) return;
+		const keyInput = findKeyInput(row, currentValueInput);
+		if (!keyInput || (!isAc5eChangeRow(row, currentValueInput) && !isAc5eChangeKey(keyInput.value))) return;
 		AC5EEffectValueEditor.open({
 			activeEffectSheet: app,
 			effect: app.document,
-			changeIndex: getChangeIndex(app, row, valueInput),
+			changeIndex: getChangeIndex(app, row, currentValueInput),
 			keyInput,
-			valueInput,
+			valueInput: currentValueInput,
 		});
 	});
 	wrapper.append(button);

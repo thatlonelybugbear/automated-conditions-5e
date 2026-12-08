@@ -48,6 +48,11 @@
 	overscroll-behavior: contain;
 }
 
+.ac5e-flag-picker button[aria-disabled="true"] {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+
 .ac5e-flag-picker [data-flag-results] button {
 	display: block;
 	width: 100%;

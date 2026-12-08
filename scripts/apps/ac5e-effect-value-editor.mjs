@@ -551,9 +551,16 @@ export class AC5EEffectValueEditor extends HandlebarsApplicationMixin(Applicatio
 			keyInput.dispatchEvent(new Event('input', { bubbles: true }));
 			keyInput.dispatchEvent(new Event('change', { bubbles: true }));
 		}
-		valueInput.value = value;
-		valueInput.dispatchEvent(new Event('input', { bubbles: true }));
-		valueInput.dispatchEvent(new Event('change', { bubbles: true }));
+		const currentValueInput = this.#getValueInput();
+		if (currentValueInput) {
+			currentValueInput.value = value;
+			currentValueInput.dispatchEvent(new Event('input', { bubbles: true }));
+			const changeInput = this.#getValueInput();
+			if (changeInput) {
+				changeInput.value = value;
+				changeInput.dispatchEvent(new Event('change', { bubbles: true }));
+			}
+		}
 		this.draftKey = outputChangeKey;
 		this.draftData = mergedData;
 		await this.#submitActiveEffectSheet({ changeKey: outputChangeKey, value });

@@ -1,5 +1,5 @@
 import Constants from '../ac5e-constants.mjs';
-import { _generateAC5eFlags, _resolveEffectOriginContext } from '../ac5e-helpers.mjs';
+import { _generateAC5eFlags, _resolveEffectOriginContext, isEffectApplicationFlagDisabled } from '../ac5e-helpers.mjs';
 import { AC5E_ACTOR_ROLLDATA_ADDED_FIELDS, AC5E_ACTOR_ROLLDATA_ADDED_PREFIX_FIELDS, _ac5eActorRollData } from '../ac5e-runtimeLogic.mjs';
 
 const CURATED_AC5E_PATHS = [
@@ -187,8 +187,10 @@ export function buildEffectValueAutocompleteEntries(effect) {
 
 export function buildEffectKeyAutocompleteEntries(currentKey) {
 	const entries = new Map();
-	for (const key of _generateAC5eFlags()) addEntry(entries, key, 'AC5E flag');
-	if (isAc5eChangeKey(currentKey)) addEntry(entries, currentKey, 'Current key');
+	for (const key of _generateAC5eFlags()) {
+		if (!isEffectApplicationFlagDisabled(key)) addEntry(entries, key, 'AC5E flag');
+	}
+	if (isAc5eChangeKey(currentKey) && !isEffectApplicationFlagDisabled(currentKey)) addEntry(entries, currentKey, 'Current key');
 	const built = Array.from(entries.values()).sort(compareAutocompleteEntries);
 	if (isAc5eAutocompleteDebugEnabled('effectKeys')) {
 		console.debug('AC5E | autocomplete.effectKeys | built entries', {

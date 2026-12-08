@@ -8,12 +8,12 @@
 		<div id="{{listId}}" data-flag-results role="listbox" aria-label="{{localize 'AC5E.FlagPicker.Search'}}" hidden></div>
 	</div>
 	{{#each rows}}
-	<fieldset {{#if disabled}}disabled{{/if}}>
+	<fieldset>
 		<legend>{{localize label}}</legend>
 		<div class="flexrow" style="flex-wrap: wrap; gap: 4px;">
 		{{#each buttons}}
 			{{#if breakBefore}}<span class="ac5e-flag-picker-row-break" aria-hidden="true"></span>{{/if}}
-			<button type="button" data-action="choose" data-row="{{row}}" data-value="{{value}}" aria-pressed="{{selected}}" {{#if selected}}class="active"{{/if}} {{#if disabled}}disabled title="{{localize 'AC5E.FlagPicker.Unavailable'}}"{{/if}} style="flex: 0 1 auto;">{{label}}</button>
+			<button type="button" data-action="choose" data-row="{{row}}" data-value="{{value}}" aria-pressed="{{selected}}" {{#if selected}}class="active"{{/if}} {{#if disabledHint}}aria-disabled="true" data-tooltip="{{localize disabledHint}}"{{else if disabled}}disabled title="{{localize 'AC5E.FlagPicker.Unavailable'}}"{{/if}} style="flex: 0 1 auto;">{{label}}</button>
 		{{/each}}
 		</div>
 	</fieldset>

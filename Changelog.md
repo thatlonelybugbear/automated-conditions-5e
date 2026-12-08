@@ -2,6 +2,8 @@
 
 - Fixed save advantage granted by another actor getting lost when Midi-QOL handles a save.
 - With Midi-QOL active, maximize and minimize now respect roll bounds on saves and checks. Automatic results still run standalone updates and skip resource costs for modifiers that did not apply.
+- Fixed condition editor changes failing to save when DAE replaces the effect value field.
+- The flag picker now explains why `allowEffectApplication` is disabled with DAE active and points users to DAE’s filters.
 
 ## 14.612.2.1
 
