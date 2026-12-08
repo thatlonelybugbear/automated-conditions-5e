@@ -1,3 +1,7 @@
+## 14.612.3.1
+
+- Added `oncePerTurnPerTarget`, `oncePerRoundPerTarget`, and `oncePerCombatPerTarget`. Each resolved opponent gets a separate use of the effect change per turn, round, or combat. Linked tokens for the same actor share a use. Unlinked tokens each get their own. If there’s no resolved opponent, the effect change is skipped.
+
 ## 14.612.3
 
 - Fixed save advantage granted by another actor getting lost when Midi-QOL handles a save.

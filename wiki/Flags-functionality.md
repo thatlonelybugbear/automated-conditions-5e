@@ -255,6 +255,7 @@ rollingActor.abilities.cha.mod >= 4 &&  opponentActor.attributes.hp.pct < 50 && 
 | `description=effectDescription` | Uses the Active Effect's own description as the opt-in tooltip text |
 | `update=ActorAttr, Delta` | Applies an allowlisted actor update instruction. Delta is the default, and `=` sets an absolute value. Example: `update=opponentActor.hp,-5` or `update=rollingActor.hp,=1` |
 | `oncePerTurn` / `oncePerRound` / `oncePerCombat` | Cadence limits for usage. `cadence=turn|round|combat` aliases are supported. |
+| `oncePerTurnPerTarget` / `oncePerRoundPerTarget` / `oncePerCombatPerTarget` | Give each resolved opponent actor its own use of this effect change. |
 | `noProne` (and similar status keys) | Suppresses a specific status for roll automation while the effect is active. Current stable usage is boolean-style only, for example `true`. Conditional expressions and `optin` handling are reserved for later work. |
 
 If multiple same-action-type entries are present on the same effect, AC5e disambiguates labels automatically (for example by appending `#2`).
@@ -262,6 +263,8 @@ If multiple same-action-type entries are present on the same effect, AC5e disamb
 `optinSelected['identifier']` is available in the evaluation sandbox. It is `true` when the matching `optinId` was selected and stays available to downstream roll phases, such as an attack opt-in enabling a damage opt-in or automatic damage bonus.
 
 Save/check dialogs reevaluate conditions using `optinSelected` when selections change, preserving existing selections and replacing stale pending updates. Updates apply once on submission, never on checkbox changes or when closing the dialog without submitting.
+
+Per-target cadence uses the opponent from the current evaluation. Two linked tokens for the same actor share a use, while each unlinked token has its own. An evaluation without a resolved opponent skips the entry. For example, `bonus=1d6; optin; oncePerTurnPerTarget` can be selected once against each opponent on the same turn.
 
 #### Combining consumption, updates, and cancellation
 
