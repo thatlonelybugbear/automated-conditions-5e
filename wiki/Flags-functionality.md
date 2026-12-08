@@ -32,7 +32,7 @@ Affects **rolls made by other actors** whose token is within range of the source
 - `radius=10;` — Sets the aura range in grid units.
 
 #### Optional:
-- `singleAura;` – Only one aura of the same name applies (strongest or closest).
+- `singleAura;` – Only one aura of the same name applies. For numeric bonuses, the highest bonus wins. Distance breaks ties.
 - `includeSelf;` – Affects the aura source as well.
 - `allies;` – Affects only allies of the aura source.
 - `enemies;` – Affects only enemies of the aura source.
@@ -408,6 +408,10 @@ An Array of data, derived from race or custom type:
 xyzActor.creatureType.includes('elemental') || opponentActor.creatureType.includes('green')
 ```
 
+#### Actor Transformations
+
+`effectActor.isTransformed` checks for any active D&D5e transformation. `effectActor.isWildShaped` checks for the `wildshape` preset and `effectActor.isPolymorphed` checks for the `polymorph` preset. The native `effectActor.flags.dnd5e.isPolymorphed` flag indicates any active transformation. For custom presets, use the exact configured key, such as `effectActor.transformationPresets["custom-preset"]`.
+
 ### Global or Roll-Specific Context
 
 In addition to actor data, some useful values are also available:
@@ -577,6 +581,10 @@ If the activity deals specific damage types, each one is added to the sandbox:
 ```text
 damageTypes.cold || damageTypes.fire  // true if the damage type is either cold or fire
 ```
+
+`isPhysicalDamage` is true when any reported damage type is marked physical in D&D5e. This includes bludgeoning, piercing, and slashing. It is false when no damage types are known. On a mixed-damage roll, the field checks for the presence of physical damage. It does not select which damage part receives a modifier.
+
+`isOnlyPhysicalDamage` requires at least one reported damage type and is true when every reported type is physical.
 
 ### Action Types
 If the activity has an action type (e.g., `mwak`, `rsak`, `save`, etc.), that is also flagged:

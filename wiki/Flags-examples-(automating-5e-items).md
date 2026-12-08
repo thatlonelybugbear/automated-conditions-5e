@@ -62,10 +62,22 @@ value: bonus=rollingActor.classes.rogue.levels; combat.active && combat.round ==
 
 ## Aura of Protection
 
+### AC5e 14.610.1 and later
+
 ```
 key: flags.automated-conditions-5e.aura.save.bonus
 
-value: bonus=max(1, auraActor.abilities.cha.mod); radius=(auraActor.classes.paladin.levels < 18 ? 10 : 30); allies; singleAura; includeSelf; !auraActor.statuses.incapacitated;
+value: bonus=max(1, auraActor.abilities.cha.mod); radius=((auraActor.classes?.paladin?.levels ?? 0) < 18 ? 10 : 30); allies; singleAura; includeSelf; !auraActor.statuses.incapacitated;
+```
+
+### Before AC5e 14.610.1
+
+Omit the parentheses around the full radius expression. AC5e wraps the expression internally, and older versions could skip a conditional inside the extra pair.
+
+```
+key: flags.automated-conditions-5e.aura.save.bonus
+
+value: bonus=max(1, auraActor.abilities.cha.mod); radius=auraActor.classes.paladin.levels < 18 ? 10 : 30; allies; singleAura; includeSelf; !auraActor.statuses.incapacitated;
 ```
 
 ## Blood Frenzy

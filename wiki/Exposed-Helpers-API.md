@@ -113,10 +113,12 @@ Since v14.606.4.5, all three item lookup helpers accept `concentrating: true` or
 ## Evaluation helpers
 
 ```js
-ac5e.evaluationData({ subjectToken, opponentToken, options })
+ac5e.evaluationData({ subjectToken, opponentToken, auraActor, auraToken, options })
 ac5e.safeEval({ expression, sandbox, mode, debug })
 ac5e.resolveEffectOriginContext(effect, options = {})
 ```
+
+Pass `auraActor`, `auraToken`, or both to supply an aura owner. Use the exact TokenDocuments for the attacker (`subjectToken`), creature hit (`opponentToken`), and aura owner (`auraToken`). The sandbox measures `auraActorToOpponentDistance` and `auraActorToRollingActorDistance` lazily. Each has a matching `Available` suffix probe. Missing tokens and pairs on different scenes yield an unavailable distance. The condition editor accepts per-field overrides in `context.availability`.
 
 These are intended for debugging, integrations, and advanced macros. Their object shapes can change more often than the simpler helpers above.
 
