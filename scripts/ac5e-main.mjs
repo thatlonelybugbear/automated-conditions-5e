@@ -10,6 +10,7 @@ import {
 	_getLightLevel,
 	_hasItem,
 	_reindexFlagRegistryActor,
+	checkDisposition,
 	isEffectApplicationFlagDisabled,
 } from './ac5e-helpers.mjs';
 import { _createEvaluationSandbox, _raceOrType } from './ac5e-runtimeLogic.mjs';
@@ -299,6 +300,7 @@ function initializeSandbox() {
 		checkNearby,
 		checkVisibility: canSee,
 		checkDistance: _getDistance,
+		checkDisposition,
 		getLightLevel: _getLightLevel,
 		checkCreatureType: _raceOrType,
 		getItemOrActivity: _getItemOrActivity,

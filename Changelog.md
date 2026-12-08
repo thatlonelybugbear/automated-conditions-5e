@@ -4,6 +4,10 @@
 - With Midi-QOL active, maximize and minimize now respect roll bounds on saves and checks. Automatic results still run standalone updates and skip resource costs for modifiers that did not apply.
 - Fixed condition editor changes failing to save when DAE replaces the effect value field.
 - The flag picker now explains why `allowEffectApplication` is disabled with DAE active and points users to DAE’s filters.
+- Added aura distance conditions and formulas for the aura owner’s distance to the rolling actor or opponent, with availability checks for each pair.
+- Fixed status-suppression auras to evaluate radius formulas. Distance-based aura formulas skip the effect when the required distance is unavailable.
+- Fixed `singleAura` so the strongest numeric bonus wins regardless of evaluation order.
+- Added physical damage checks, transformation booleans and preset choices, and a disposition helper to the condition editor.
 
 ## 14.612.2.1
 

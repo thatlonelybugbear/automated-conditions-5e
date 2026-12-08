@@ -14,6 +14,7 @@ import {
 	_filterOptinEntries,
 	_getOptinSelectionBooleans,
 	_getActivityEffectsStatusRiders,
+	_getDistance,
 	_getLightLevel,
 	_getTooltip,
 	_setMessageFlagScope,
@@ -49,6 +50,10 @@ const MUTABLE_EVALUATION_STATE_KEYS = [
 ];
 
 export const AC5E_ACTOR_ROLLDATA_ADDED_FIELDS = [
+	'isTransformed',
+	'isWildShaped',
+	'isPolymorphed',
+	'transformationPresets',
 	'actorId',
 	'actorType',
 	'actorUuid',
@@ -202,6 +207,14 @@ export function _ac5eActorRollData(token, rollData, actor, initializing = false)
 	const actorId = resolvedActor.id ?? null;
 	const actorUuid = resolvedActor.uuid ?? null;
 	actorData.flags ??= resolvedActor.flags ?? {};
+	const transformation = resolvedActor.flags?.dnd5e;
+	actorData.isTransformed = Boolean(resolvedActor.isPolymorphed);
+	const activePreset = actorData.isTransformed ? transformation?.transformOptions?.preset : undefined;
+	actorData.isWildShaped = activePreset === 'wildshape';
+	actorData.isPolymorphed = activePreset === 'polymorph';
+	actorData.transformationPresets = Object.fromEntries(
+		Object.keys(CONFIG.DND5E.transformation?.presets ?? {}).map((preset) => [preset, preset === activePreset]),
+	);
 	actorData.flags['midi-qol'] ??= resolvedActor.flags?.['midi-qol'] ?? {};
 	const summonOrigin = actorData.flags?.dnd5e?.summon?.origin;
 	const summonerActor = summonOrigin ? _safeFromUuidSync(summonOrigin)?.actor : null;
@@ -1096,7 +1109,27 @@ function copyExtensionData(value, ancestors = new WeakSet()) {
 	return copy;
 }
 
-export function _createEvaluationSandbox({ subjectToken, opponentToken, sourceActor, targetActor, options }) {
+function defineAuraDistance(sandbox, key, auraToken, otherToken) {
+	let measurement;
+	const measure = () => {
+		if (measurement === undefined) {
+			const distance = _getDistance(auraToken, otherToken);
+			measurement = Number.isFinite(distance) ? distance : null;
+		}
+		return measurement;
+	};
+	Object.defineProperties(sandbox, {
+		[key]: { configurable: true, enumerable: true, get: () => measure() ?? undefined },
+		[`${key}Available`]: { configurable: true, enumerable: true, get: () => measure() !== null },
+	});
+}
+
+export function _defineAuraDistances(sandbox, auraToken, sourceTokenDocument, targetTokenDocument) {
+	defineAuraDistance(sandbox, 'auraActorToOpponentDistance', auraToken, targetTokenDocument);
+	defineAuraDistance(sandbox, 'auraActorToRollingActorDistance', auraToken, sourceTokenDocument);
+}
+
+export function _createEvaluationSandbox({ subjectToken, opponentToken, sourceActor, targetActor, auraActor, auraToken, options = {} }) {
 	const timingStart = performance.now();
 	const { rollingActor, opponentActor, activityData, itemData, formulaData } = _buildRollEvaluationData({ subjectToken, opponentToken, sourceActor, targetActor, options });
 	const rollDataCompletedAt = performance.now();
@@ -1116,6 +1149,12 @@ export function _createEvaluationSandbox({ subjectToken, opponentToken, sourceAc
 	sandbox.optinSelected = _getOptinSelectionBooleans(sandboxOptions?.[Constants.MODULE_ID]?.optinSelected);
 	const sourceTokenDocument = getTokenDocument(options.sourceTokenUuid) ?? getTokenDocument(subjectToken);
 	const targetTokenDocument = getTokenDocument(options.targetTokenUuid) ?? getTokenDocument(opponentToken);
+	const auraTokenDocument = getTokenDocument(auraToken);
+	if (auraActor != null || auraToken != null) {
+		sandbox.auraActor = _ac5eActorRollData(auraTokenDocument ?? { actor: auraActor }, null, auraActor);
+		sandbox.auraTokenId = auraTokenDocument?.id;
+	}
+	_defineAuraDistances(sandbox, auraTokenDocument, sourceTokenDocument, targetTokenDocument);
 	sandbox.tokenId = sourceTokenDocument?.id;
 	sandbox.tokenUuid = sourceTokenDocument?.uuid;
 	sandbox.actorId = subjectToken?.actor?.id ?? sourceActor?.id;
@@ -1196,6 +1235,10 @@ export function _createEvaluationSandbox({ subjectToken, opponentToken, sourceAc
 	if (resolvedMastery) sandbox._evalConstants[resolvedMastery] = true;
 	sandbox.damageTypes = sandboxOptions.damageTypes;
 	sandbox.defaultDamageType = sandboxOptions.defaultDamageType;
+	const reportedDamageTypes = Object.entries(sandbox.damageTypes ?? {}).filter(([, present]) => present === true);
+	const physicalDamageTypes = reportedDamageTypes.filter(([type]) => CONFIG.DND5E.damageTypes[type]?.isPhysical === true);
+	sandbox.isPhysicalDamage = physicalDamageTypes.length > 0;
+	sandbox.isOnlyPhysicalDamage = sandbox.isPhysicalDamage && physicalDamageTypes.length === reportedDamageTypes.length;
 	sandbox.baseDamage = sandboxOptions.baseDamage ?? getBaseDamagePartData(activity, sandboxOptions.attackMode);
 	if (!foundry.utils.isEmpty(sandboxOptions.damageTypes)) foundry.utils.mergeObject(sandbox._evalConstants, sandboxOptions.damageTypes);
 	sandbox.activity.damageTypes = sandboxOptions.damageTypes;

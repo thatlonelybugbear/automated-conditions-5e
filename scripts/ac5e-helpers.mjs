@@ -1,6 +1,6 @@
 import { conditionExpressionRestriction } from './ac5e-condition-authoring.mjs';
 import Constants from './ac5e-constants.mjs';
-import { getActorTokenDocument, getTokenPlaceable } from './helpers/ac5e-helpers-token.mjs';
+import { getActorTokenDocument, getTokenDocument, getTokenPlaceable } from './helpers/ac5e-helpers-token.mjs';
 import { getActivityBaseType } from './helpers/ac5e-helpers-activity.mjs';
 import { debugBenchmarkPerimeterGridSpaceCenters, getCachedDistanceCore, getPerimeterCenters } from './helpers/ac5e-helpers-distance.mjs';
 import { evaluateCondition, prepareRollFormula } from './ac5e-parser.mjs';
@@ -1124,6 +1124,15 @@ export function getAlteredTargetValueOrThreshold(initialValue = 0, ac5eValues, t
  * @param {string|number|} check - Disposition type or constant
  * @returns {boolean}
  */
+export function checkDisposition(source, target, relation = 'enemy') {
+	const resolve = (token) => getTokenDocument(
+		typeof token === 'string' && !token.includes('.') ? globalThis.canvas?.tokens?.get(token) : token,
+	);
+	const sourceToken = resolve(source);
+	const targetToken = resolve(target);
+	return !!sourceToken && !!targetToken && _dispositionCheck(sourceToken, targetToken, relation);
+}
+
 export function _dispositionCheck(t1, t2, check = 'all', mult) {
 	if (!t1 || !t2) return false;
 	if (check === 'all') return true;

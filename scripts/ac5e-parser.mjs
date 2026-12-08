@@ -6,6 +6,8 @@ import { lazySandbox } from './ac5e-main.mjs';
 const settings = new Settings();
 
 const BLOCKED = new Set(['__proto__', 'prototype', 'constructor', 'eval', 'Function']);
+const AURA_DISTANCE_IDENTIFIER = /^auraActorTo(?:Opponent|RollingActor)Distance$/;
+const FORMULA_TOKENS = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\[[^\]]*\]|[\w.@]+/g;
 
 const MATH_PROXY = new Proxy(Math, {
 	has: (t, k) => k in t && !BLOCKED.has(k), // only claim real Math members
@@ -75,6 +77,11 @@ export function hasUnavailableDistance(expression, sandbox) {
 	return /(?:^|[^\p{ID_Continue}$.])distance(?![\p{ID_Continue}$])/u.test(code.replace(/\.\s+/g, '.'));
 }
 
+export function hasUnavailableAuraDistance(expression, sandbox) {
+	return Array.from(expression.matchAll(FORMULA_TOKENS), ([token]) => token)
+		.some(token => AURA_DISTANCE_IDENTIFIER.test(token) && !Number.isFinite(sandbox?.[token]));
+}
+
 /* -------------------------------------------------------------------- */
 /* FORMULAS EVALUATION                                                 */
 /* -------------------------------------------------------------------- */
@@ -105,6 +112,15 @@ export function prepareRollFormula(expression, sandbox, debug) {
 	});
 	// 1) Reduce only parens that contain a *top-level* ternary; dive only into chosen branch
 	resultExpr = reduceTernaryParens(resultExpr, { evaluateCondition, sandbox: proxySandbox, debug });
+	let missingAuraDistance = false;
+	resultExpr = resultExpr.replace(FORMULA_TOKENS, (token) => {
+		if (!AURA_DISTANCE_IDENTIFIER.test(token)) return token;
+		const distance = proxySandbox[token];
+		if (Number.isFinite(distance)) return String(distance);
+		missingAuraDistance = true;
+		return token;
+	});
+	if (missingAuraDistance) return undefined;
 	// 2) Resolve explicit AC5e actor paths through their actor roll data
 	const actorNames = ['rollingActor', 'opponentActor', 'targetActor', 'auraActor', 'effectActor', 'effectOriginActor'];
 	resultExpr = resolveActorAtRefs(resultExpr, sandbox, actorNames, Roll, debug);
@@ -131,7 +147,7 @@ function normalizeExpr(expr) {
 	// strip leading assignment:  name = <expr>
 	expr = expr.replace(/^[A-Za-z_]\w*\s*=\s*/, ''); //@to-do: probably not needed
 	// strip trailing accidental identifier: "<expr>  bonus"
-	expr = expr.replace(/\s+[A-Za-z_]\w*\s*$/, ''); //@to-do: probably not needed
+	expr = expr.replace(/\s+([A-Za-z_]\w*)\s*$/, (suffix, identifier) => AURA_DISTANCE_IDENTIFIER.test(identifier) ? suffix : '');
 	return expr;
 }
 

@@ -1,5 +1,5 @@
 import { getActivityBaseType } from './helpers/ac5e-helpers-activity.mjs';
-import { hasUnavailableDistance, resolveModifierTernaries } from './ac5e-parser.mjs';
+import { hasUnavailableAuraDistance, hasUnavailableDistance, resolveModifierTernaries } from './ac5e-parser.mjs';
 import { captureRollTokenDocuments, getTokenDocument, getTokenPlaceable } from './helpers/ac5e-helpers-token.mjs';
 import {
 	_ac5eSafeEval,
@@ -29,7 +29,7 @@ import {
 } from './ac5e-helpers.mjs';
 import { consumeSpellSlot, getMaxSpellSlotLevel, getSpellSlotChoices, parseSpellSlotTarget } from './ac5e-spell-slots.mjs';
 import { _parseAddToSpec, _stringifyAddToSpec } from './ac5e-addTo.mjs';
-import { _ac5eActorRollData, _calcAdvantageMode, _createEvaluationSandbox, _createEvaluationSandboxLogSnapshot, _raceOrType } from './ac5e-runtimeLogic.mjs';
+import { _ac5eActorRollData, _calcAdvantageMode, _createEvaluationSandbox, _createEvaluationSandboxLogSnapshot, _defineAuraDistances, _raceOrType } from './ac5e-runtimeLogic.mjs';
 import { autoRanged, canSee } from './ac5e-systemRules.mjs';
 import { _doQueries, _setCombatCadenceFlag, _setStatusEffectOverridesSetting } from './ac5e-queries.mjs';
 import { ac5eQueue, statusEffectsTables } from './ac5e-main.mjs';
@@ -1381,11 +1381,28 @@ function _evaluateSuppressedStatusFlagValue({ rawValue, scope, targetToken, sour
 		.join(';');
 	if (parsedBoolean === false) return false;
 	if (parsedBoolean !== true && !hasOnlyKeywordFragments && !expression) return false;
-	if (expression) {
-		const originTokenId = _getEffectOriginToken(effect, 'id');
-		const evaluatedExpression = expression.replaceAll('effectOriginTokenId', JSON.stringify(originTokenId));
+	const radiusRaw = scope === 'aura' ? getBlacklistedKeysValue('radius', rawValue) : '';
+	let radius;
+	if (expression || radiusRaw) {
 		try {
-			if (!_ac5eSafeEval({ expression: evaluatedExpression, sandbox: _withEffectOriginEvaluationData(evaluationData, effect), mode: 'condition' })) return false;
+			const sandbox = _withEffectOriginEvaluationData(evaluationData, effect);
+			if (scope === 'aura') {
+				sandbox.auraActor = _ac5eActorRollData(auraToken);
+				_defineAuraDistances(sandbox, getTokenDocument(auraToken), getTokenDocument(sandbox.tokenUuid), getTokenDocument(sandbox.opponentUuid));
+			}
+			if (expression) {
+				const originTokenId = _getEffectOriginToken(effect, 'id');
+				const evaluatedExpression = expression.replaceAll('effectOriginTokenId', JSON.stringify(originTokenId));
+				if (!_ac5eSafeEval({ expression: evaluatedExpression, sandbox, mode: 'condition' })) return false;
+			}
+			if (radiusRaw) {
+				if (hasUnavailableAuraDistance(radiusRaw, sandbox)) return false;
+				const formula = bonusReplacements(radiusRaw, sandbox, true, effect ?? {});
+				const resolved = _ac5eSafeEval({ expression: `(${formula})`, sandbox, mode: 'formula' });
+				if (typeof resolved !== 'string' || !resolved.trim()) return false;
+				radius = Number(resolved);
+				if (!Number.isFinite(radius)) return false;
+			}
 		} catch {
 			return false;
 		}
@@ -1397,10 +1414,7 @@ function _evaluateSuppressedStatusFlagValue({ rawValue, scope, targetToken, sour
 	const normalized = normalizedRaw.toLowerCase();
 	if (auraToken?.id && targetToken?.id && auraToken.id === targetToken.id && !normalized.includes('includeself')) return false;
 	if (typeof rawValue !== 'string') return true;
-	const radiusRaw = getBlacklistedKeysValue('radius', rawValue);
-	if (!radiusRaw) return true;
-	const radius = Number(radiusRaw);
-	if (!Number.isFinite(radius)) return false;
+	if (radius === undefined) return true;
 	const wallsBlock = normalized.includes('wallsblock') ? 'sight' : false;
 	const distance = _getDistance(auraToken, targetToken, false, true, wallsBlock, true);
 	return Number.isFinite(distance) && distance <= radius;
@@ -2394,7 +2408,6 @@ function ac5eFlags({ ac5eConfig, subjectToken, opponentToken, evaluationData: ex
 		return undefined;
 	};
 	const buildValidFlagEntry = ({ change, changeIndex, effect, hook, sandbox, isAura = false, auraToken = null, sourceActor = null, sourceNameFallback = '' }) => {
-		if (hasUnavailableDistanceFields(change.value, sandbox)) return null;
 		const { actorType, mode } = getActorAndModeType(change, isAura);
 		if (!actorType || !mode) return null;
 		if (mode === 'range' && /\.attack\.range$/i.test(String(change?.key ?? ''))) {
@@ -2556,6 +2569,7 @@ function ac5eFlags({ ac5eConfig, subjectToken, opponentToken, evaluationData: ex
 		} catch (err) {
 			if (settings.debug || ac5e?.debug?.sandboxReadyTrace) console.warn('AC5E sandboxReady hook failed', err);
 		}
+		if (hasUnavailableDistanceFields(normalizedChange.value, effectSandbox)) return;
 		if (
 			!effectChangesTest({
 				token,
@@ -2578,21 +2592,17 @@ function ac5eFlags({ ac5eConfig, subjectToken, opponentToken, evaluationData: ex
 			const wallsBlock = normalizedChangeValue.includes('wallsblock') && 'sight';
 			const sameAuras = validFlags.filter((existing) => existing.isAura && existing.name === effect.name);
 			if (sameAuras.length) {
-				let shouldAdd = true;
+				const distance = _getDistance(auraToken, subjectToken, false, true, wallsBlock);
+				const bonus = Number(entry.bonus);
 				for (const aura of sameAuras) {
-					const auraBonus = aura.bonus;
-					const replaceAura =
-						(!isNaN(auraBonus) && !isNaN(entry.bonus) && auraBonus < entry.bonus) ||
-						((!isNaN(auraBonus) || !isNaN(entry.bonus)) && aura.distance > _getDistance(auraToken, subjectToken, false, true, wallsBlock));
-					if (replaceAura) {
-						const idx = validFlags.indexOf(aura);
-						if (idx >= 0) validFlags.splice(idx, 1);
-					} else {
-						shouldAdd = false;
-						break;
-					}
+					const auraBonus = Number(aura.bonus);
+					const comparableBonuses = Number.isFinite(auraBonus) && Number.isFinite(bonus);
+					const replaceAura = comparableBonuses && auraBonus !== bonus
+						? bonus > auraBonus
+						: (Number.isFinite(auraBonus) || Number.isFinite(bonus)) && distance < aura.distance;
+					if (!replaceAura) return;
 				}
-				if (!shouldAdd) return;
+				for (const aura of sameAuras) validFlags.splice(validFlags.indexOf(aura), 1);
 			}
 		}
 		const sameType = validFlags.filter((existing) => existing.effectUuid === effect.uuid && existing.hook === hook && existing.mode === entry.mode);
@@ -2607,6 +2617,8 @@ function ac5eFlags({ ac5eConfig, subjectToken, opponentToken, evaluationData: ex
 		});
 	};
 	// const placeablesWithRelevantAuras = {};
+	const sourceTokenDocument = getTokenDocument(evaluationData.tokenUuid);
+	const targetTokenDocument = getTokenDocument(evaluationData.opponentUuid);
 	(canvas?.tokens?.placeables ?? []).filter((token) => {
 		if (!token.actor) return false;
 		// if (token.actor.items.getName(_localize('AC5E.Items.AuraOfProtection'))) {
@@ -2618,6 +2630,7 @@ function ac5eFlags({ ac5eConfig, subjectToken, opponentToken, evaluationData: ex
 			isAuraSourceTurn: currentCombatant === token?.id,
 			auraTokenId: token.id,
 		});
+		_defineAuraDistances(auraTokenEvaluationData, token.document, sourceTokenDocument, targetTokenDocument);
 		auraTokenEvaluationData.effectActor = auraTokenEvaluationData.auraActor;
 		processAppliedEffects({
 			effects: token.actor.appliedEffects,
@@ -4792,8 +4805,11 @@ function _resolveExplodeModifierExpressions(value, evaluationData, debug) {
 }
 
 function hasUnavailableDistanceFields(value, sandbox) {
-	return sandbox?.distanceAvailable === false && ['bonus', 'modifier', 'threshold', 'chance', 'set', 'modify', 'usescount', 'update'].some((key) =>
-		hasUnavailableDistance(String(getBlacklistedKeysValue(key, value) || ''), sandbox));
+	if (sandbox?.distanceAvailable !== false && !String(value ?? '').includes('auraActorTo')) return false;
+	return ['bonus', 'modifier', 'threshold', 'chance', 'set', 'modify', 'override', 'usescount', 'update', 'radius'].some((key) => {
+		const expression = getBlacklistedKeysValue(key, value);
+		return expression && (hasUnavailableDistance(expression, sandbox) || hasUnavailableAuraDistance(expression, sandbox));
+	});
 }
 
 function preEvaluateExpression({ value, mode, hook, effect, evaluationData, isAura, debug, chanceCache, chanceKey }) {

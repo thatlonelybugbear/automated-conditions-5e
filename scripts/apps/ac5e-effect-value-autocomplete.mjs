@@ -10,6 +10,10 @@ const CURATED_AC5E_PATHS = [
 	'effectActor',
 	'nonEffectActor',
 	'auraActor',
+	'auraActorToOpponentDistance',
+	'auraActorToOpponentDistanceAvailable',
+	'auraActorToRollingActorDistance',
+	'auraActorToRollingActorDistanceAvailable',
 	'effectOriginActor',
 	'item',
 	'ammunition',
@@ -75,6 +79,8 @@ const CURATED_AC5E_PATHS = [
 	'originItemProperties',
 	'damageTypes',
 	'defaultDamageType',
+	'isPhysicalDamage',
+	'isOnlyPhysicalDamage',
 	'riderStatuses.any',
 	'actionType',
 	'actionType.mwak',
@@ -177,12 +183,24 @@ export function buildEffectValueAutocompleteEntries(effect) {
 	addDocumentRollData(entries, 'originItem', origin.originItem, 'Origin item roll data', 'item');
 	addDocumentRollData(entries, 'originActivity', origin.originActivity, 'Origin activity roll data', 'activity');
 	addCuratedEntries(entries);
+	const transformationPresets = CONFIG.DND5E.transformation?.presets ?? {};
+	for (const root of ROOT_PATHS) {
+		if (!root.endsWith('Actor')) continue;
+		for (const [key, preset] of Object.entries(transformationPresets)) {
+			const label = preset?.label ? game.i18n.localize(preset.label) : key;
+			addEntry(entries, getTransformationPresetPath(`${root}.transformationPresets`, key), `AC5E transformation preset (${label})`);
+		}
+	}
 	addConfigConstantEntries(entries);
 	addKnownValueLiteralEntries(entries);
 	addEntry(entries, '@abilities.cha.mod', 'Native formula: current roll actor data; item-linked effects can override @item and @scaling. Use explicit AC5e paths in conditions.');
 	addEntry(entries, "optinSelected['']", 'AC5E roll-aware condition');
 
 	return Array.from(entries.values()).sort((a, b) => a.identifier.localeCompare(b.identifier));
+}
+
+export function getTransformationPresetPath(path, key) {
+	return /^[A-Za-z_$][\w$]*$/.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`;
 }
 
 export function buildEffectKeyAutocompleteEntries(currentKey) {

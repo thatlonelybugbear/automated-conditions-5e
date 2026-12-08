@@ -2,6 +2,7 @@ import {
 	buildEffectValueAutocompleteEntries,
 	configureAc5eAutocompleteMenu,
 	getAutocompletePrefix,
+	getTransformationPresetPath,
 	rankEffectValueAutocompleteEntries,
 	replaceAutocompletePrefix,
 	shouldActivateEffectValueAutocomplete,
@@ -97,6 +98,7 @@ const AC5E_FUNCTION_ASSIST_ENTRIES = [
 	'checkNearby()',
 	'checkVisibility()',
 	'checkDistance()',
+	'checkDisposition()',
 	'getLightLevel()',
 	'checkCreatureType()',
 	'getItemOrActivity()',
@@ -133,6 +135,8 @@ const NUMBER_COMPARATOR_OPERATORS = new Set(['==', '===', '!=', '!==', '>', '>='
 const STRING_COMPARISON_OPERATORS = new Set(['==', '!=']);
 const BOOLEAN_LOGICAL_OPERATORS = new Set(['&&', '||', '!']);
 const ROLL_AWARE_ENTRIES = new Set([
+	'isPhysicalDamage',
+	'isOnlyPhysicalDamage',
 	'isHitDie',
 	'hitDieDenomination',
 	'hasAdvantage',
@@ -1373,6 +1377,7 @@ function buildLambdaAssistData(
 			const fromEntries = uniqueIdentifiers
 				.filter((identifier) => identifier === entry.value || identifier.startsWith(`${entry.value}.`))
 				.filter((identifier) => callerPaths.has(identifier) || (!identifier.startsWith(`${entry.value}.system.`) && identifier !== `${entry.value}.system`))
+				.filter((identifier) => !identifier.startsWith(`${entry.value}.transformationPresets.`))
 				.filter((identifier) => isAssistPathIdentifier(identifier));
 			return [entry.value, dedupe(fromEntries)];
 		}),
@@ -1587,7 +1592,7 @@ function isConditionEntry(identifier) {
 
 function getContextSandboxFallbackEntries(changeKey) {
 	const normalized = `${changeKey ?? ''}`.toLowerCase();
-	const entries = ['mod', 'prof', 'ability', 'skill', 'tool', 'damageTypes', 'defaultDamageType', 'riderStatuses'];
+	const entries = ['mod', 'prof', 'ability', 'skill', 'tool', 'damageTypes', 'defaultDamageType', 'isPhysicalDamage', 'isOnlyPhysicalDamage', 'riderStatuses'];
 	if (!normalized) return entries;
 	const actionType = getRuleActionTypeFromChangeKey(normalized);
 	const isRollLike = isD20AssistContext(normalized) || ['all', 'd20', 'check', 'skill', 'tool'].includes(actionType);
@@ -2039,6 +2044,8 @@ function classifyContextEntry(identifier) {
 		'tool',
 		'damageTypes',
 		'defaultDamageType',
+		'isPhysicalDamage',
+		'isOnlyPhysicalDamage',
 		'riderStatuses',
 		'actionType',
 		'attackMode',
@@ -3744,6 +3751,10 @@ function renderAssistNodeStage(nodes, headerPath, canGoBack, valueChoices = []) 
 function resolveAssistValueChoices(path, enumValues) {
 	const sourcePath = `${path ?? ''}`.trim();
 	if (!sourcePath) return [];
+	if (sourcePath.endsWith('.transformationPresets')) {
+		const presets = CONFIG.DND5E.transformation?.presets ?? {};
+		return toAssistValueChoices(Object.keys(presets), presets);
+	}
 	if (sourcePath === 'hitDieDenomination') return toAssistValueChoices(['d6', 'd8', 'd10', 'd12']);
 	if (/^(?:ability)$/.test(sourcePath)) return toAssistValueChoices(['physical', 'mental', ...(enumValues?.abilities ?? [])], CONFIG?.DND5E?.abilities);
 	if (/^(?:skill)$/.test(sourcePath)) return toAssistValueChoices(enumValues?.skills ?? [], CONFIG?.DND5E?.skills);
@@ -3849,6 +3860,11 @@ function insertAssistValueAtCursor(input, quotedValue, valuePath, selectionState
 	const value = `${quotedValue ?? ''}`.trim();
 	if (!path || !value) return insertAtCursor(input, value, selectionState);
 	const normalizedValue = value.replace(/^'/, '').replace(/'$/, '').replace(/\\'/g, "'");
+	if (path.endsWith('.transformationPresets')) {
+		const clause = getTransformationPresetPath(path, normalizedValue);
+		if (tryReplaceTrailingValueAssistToken(input, clause, path, selectionState)) return;
+		return insertAtCursor(input, clause, selectionState);
+	}
 	if (isItemPropertiesSetPath(path)) {
 		const clause = `${path}.has(${value})`;
 		if (tryReplaceTrailingValueAssistToken(input, clause, path, selectionState)) return;
@@ -3982,6 +3998,7 @@ function resolveAssistEnumInsertionBasePath(input, path) {
 
 function resolveAssistEnumClausePath(input, path, quotedValue) {
 	const value = `${quotedValue ?? ''}`.trim().replace(/^'/, '').replace(/'$/, '').replace(/\\'/g, "'");
+	if (value && path.endsWith('.transformationPresets')) return getTransformationPresetPath(path, value);
 	if (!value || !isEnumAssistValuePath(path)) return '';
 	return `${resolveAssistEnumInsertionBasePath(input, path)}.${value}`;
 }
