@@ -104,7 +104,7 @@ export function prepareRollFormula(expression, sandbox, debug) {
 	if (hasUnavailableDistance(expression, sandbox)) return undefined;
 	const proxySandbox = createProxySandbox(sandbox, 'formula');
 	// 0) Normalize: strip leading assignment and trailing identifier (common macro typos)
-	let resultExpr = normalizeExpr(expression); // could be safe to remove, but being a bugbear... ¯_(ツ)_/¯
+	let resultExpr = normalizeExpr(expression, sandbox); // not safe to remove anymore, so being a bugbear helped... :)
 	// Native references use system replacement data, independently of JS conditions.
 	resultExpr = resultExpr.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|[^"'`]+/g, (part) => {
 		if (/^["'`]/.test(part) || !part.includes('@')) return part;
@@ -142,12 +142,13 @@ export function prepareRollFormula(expression, sandbox, debug) {
 }
 
 /* NORMALIZE */
-function normalizeExpr(expr) {
+function normalizeExpr(expr, sandbox) {
 	expr = String(expr ?? '').trim();
 	// strip leading assignment:  name = <expr>
 	expr = expr.replace(/^[A-Za-z_]\w*\s*=\s*/, ''); //@to-do: probably not needed
 	// strip trailing accidental identifier: "<expr>  bonus"
-	expr = expr.replace(/\s+([A-Za-z_]\w*)\s*$/, (suffix, identifier) => AURA_DISTANCE_IDENTIFIER.test(identifier) ? suffix : '');
+	expr = expr.replace(/\s+([A-Za-z_]\w*)\s*$/, (suffix, identifier, offset, source) =>
+		Object.hasOwn(sandbox, identifier) || AURA_DISTANCE_IDENTIFIER.test(identifier) || /[+\-*/%]\s*$/.test(source.slice(0, offset)) ? suffix : '');
 	return expr;
 }
 
@@ -584,12 +585,20 @@ function foldBareMath(expr) {
 
 /* INLINING */
 function inlineSimpleIdentifiers(expr, sandbox, proxySandbox, actorNames, debug) {
-	const tokenRegex = /\b[a-zA-Z_][\w.']*\b/g;
+	const tokenRegex = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\[[^\]]*\]|@[\w.-]+|\b[a-zA-Z_][\w.']*\b/g;
 	return expr.replace(tokenRegex, (match) => {
+		if (/^["'`[@]/.test(match)) return match;
 		if (/^\d*d\d+$/i.test(match)) return match; // dice literal like 3d8
-		if (match.startsWith('@')) return match; // Foundry @ref
 		if (actorNames.some((n) => match.startsWith(n + '.'))) return match; // actor chain
-		if (match in sandbox) return match; // explicilty provided symbol
+		if (match === 'prof' || match === 'mod') {
+			const value = sandbox[match];
+			const term = value && typeof value === 'object' ? value.term : value;
+			if ((typeof term === 'string' && term.trim()) || Number.isFinite(term)) return String(term);
+		}
+		if (Object.hasOwn(sandbox, match)) {
+			const value = proxySandbox[match];
+			return Number.isFinite(value) ? String(value) : match;
+		}
 		try {
 			const val = new Function('sandbox', `with (sandbox) { return ${match} }`)(proxySandbox);
 			if (val && typeof val === 'object' && typeof val.formula === 'string') return val.formula;
