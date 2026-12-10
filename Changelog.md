@@ -1,3 +1,10 @@
+## 14.612.3.2
+
+- Fixed cadence uses getting lost during simultaneous rolls and cadence resets affecting the wrong combat.
+- Bonus formulas now resolve roll values like `prof`, `mod`, and `distance` independently of Replacement Data.
+- In ternaries used inside larger formulas, wrap arithmetic branches in parentheses, as in `bonus=2 * (distance < 10 ? (mod + 1) : 1)`.
+- Updated pt_BR translation by [Kharmans](<https://github.com/Kharmans>) 🤗
+
 ## 14.612.3.1
 
 - Added `oncePerTurnPerTarget`, `oncePerRoundPerTarget`, and `oncePerCombatPerTarget`. Each resolved opponent gets a separate use of the effect change per turn, round, or combat. Linked tokens for the same actor share a use. Unlinked tokens each get their own. If there’s no resolved opponent, the effect change is skipped.
