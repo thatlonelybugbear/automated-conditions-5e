@@ -434,8 +434,11 @@ async function _recordCadencePendingUses(pendingUses = []) {
 	for (const pending of pendingUses) {
 		const cadence = normalizeCadence(pending?.cadence)?.replace(/PerTarget$/, '');
 		const combatUuid = pending?.cadenceCombatUuid;
-		if (!cadence || !combatUuid || !pending.cadenceStep || !pending.id) continue;
-		const { round, turn, combatantId } = pending.cadenceStep;
+		if (!cadence || !combatUuid || !pending.id) continue;
+		const combat = _safeFromUuidSync(combatUuid);
+		if (!combat?.active) continue;
+		const { round, turn } = combat;
+		const combatantId = combat.combatant?.id ?? null;
 		const entry = {
 			id: pending.cadenceId ?? pending.id,
 			name: pending.name ?? pending.id,
@@ -4115,15 +4118,13 @@ function handleUses({ actorType, change, effect, evalData, updateArrays, debug, 
 	const hasPendingUpdates = Object.values(pendingUpdates).some((updates) => updates.length);
 	if (hasPendingUpdates || hasCadence) {
 		const cadenceAnchor = _resolveCadenceAnchor(combat, evalData);
-		const cadenceStep = combat?.active ? { round: combat.round, turn: combat.turn, combatantId: combat.combatant?.id ?? null } : undefined;
 		updateArrays.pendingUses.push({
 			id,
 			baseId,
 			name: effect.name,
 			cadence,
 			cadenceId: cadence?.endsWith('PerTarget') ? cadenceUse.id : undefined,
-			cadenceCombatUuid: cadenceStep ? combat.uuid : undefined,
-			cadenceStep,
+			cadenceCombatUuid: combat?.active ? combat.uuid : undefined,
 			cadenceTurn: cadenceAnchor.turn,
 			cadenceCombatantId: cadenceAnchor.combatantId,
 			optin: isOptin,

@@ -207,6 +207,12 @@ export async function _gmCombatCadenceUpdate({ combatUuid, reset = false, uses =
 					if (!['oncePerTurn', 'oncePerRound', 'oncePerCombat'].includes(cadence) || !entry?.id) continue;
 					if (cadence === 'oncePerTurn' && (entry.usedRound !== last.round || entry.usedTurn !== last.turn || entry.usedCombatantId !== last.combatantId)) continue;
 					const path = `${flagPath}.used.${cadence}.${entry.id}`;
+					if (cadence === 'oncePerRound') {
+						const bucket = current?.used?.oncePerRound;
+						const previous = update[path] ?? bucket?.[entry.id] ?? (bucket && foundry.utils.getProperty(bucket, entry.id));
+						const previousRound = previous?.usedRound ?? previous?.round;
+						if (previousRound > entry.usedRound || (previousRound === entry.usedRound && previous?.usedTurn > entry.usedTurn)) continue;
+					}
 					update[path] = entry;
 				}
 				if (!Object.keys(update).length) return false;
