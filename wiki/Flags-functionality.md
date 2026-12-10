@@ -111,6 +111,7 @@ Replace `MODE` with one of the following:
 - `success` - Treats the roll as a success  
 - `fail` - Treats the roll as a failure  
 - `bonus` - Adds a numeric or calculated bonus  
+  - When a ternary is part of a larger formula, group any branch that contains arithmetic with parentheses. For example, `bonus=2 * (distance < 10 ? (mod + 1) : 1)` doubles the entire selected branch.
   - When using `MODE = bonus`, include: `bonus=XXX;` where XXX is:
     - A fixed number (e.g., bonus=2;)
     - A formula, referencing actors via:
@@ -254,7 +255,7 @@ rollingActor.abilities.cha.mod >= 4 &&  opponentActor.attributes.hp.pct < 50 && 
 | `description=Text`     | Custom opt-in description/reason text |
 | `description=effectDescription` | Uses the Active Effect's own description as the opt-in tooltip text |
 | `update=ActorAttr, Delta` | Applies an allowlisted actor update instruction. Delta is the default, and `=` sets an absolute value. Example: `update=opponentActor.hp,-5` or `update=rollingActor.hp,=1` |
-| `oncePerTurn` / `oncePerRound` / `oncePerCombat` | Cadence limits for usage. `cadence=turn|round|combat` aliases are supported. |
+| `oncePerTurn` / `oncePerRound` / `oncePerCombat` | Limits how often the effect change can be used. |
 | `oncePerTurnPerTarget` / `oncePerRoundPerTarget` / `oncePerCombatPerTarget` | Give each resolved opponent actor its own use of this effect change. |
 | `noProne` (and similar status keys) | Suppresses a specific status for roll automation while the effect is active. Current stable usage is boolean-style only, for example `true`. Conditional expressions and `optin` handling are reserved for later work. |
 
