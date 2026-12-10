@@ -7,6 +7,7 @@
   	"AC5E.FlagPicker.Generic": "Flags Genéricas",
   	"AC5E.FlagPicker.NoAction": "Nenhum Tipo de Ação",
   	"AC5E.FlagPicker.Unavailable": "Indisponível com as seleções atuais. Clique em um botão selecionado para desmarcá-lo.",
+	"AC5E.FlagPicker.DisabledWithDAE": "Desativado quando o DAE estiver ativo. Utilize os filtros do DAE.",
   	"AC5E.FlagPicker.Continue": "Continuar para o Editor",
   	"AC5E.FlagPicker.Change": "Alterar Flag",
   	"AC5E.FlagPicker.SettingName": "Seleção de Flags do AC5e",
@@ -282,6 +283,9 @@
 	"AC5E.OptinCadence.OncePerTurn": "(1/turno)",
 	"AC5E.OptinCadence.OncePerRound": "(1/rodada)",
 	"AC5E.OptinCadence.OncePerCombat": "(1/combate)",
+	"AC5E.OptinCadence.OncePerTurnPerTarget": "(1/turno/alvo)",
+  	"AC5E.OptinCadence.OncePerRoundPerTarget": "(1/rodada/alvo)",
+  	"AC5E.OptinCadence.OncePerCombatPerTarget": "(1/combate/alvo)",
   	"AC5E.OptinSpellSlot.EditorHint": "Use spell[slot,pact], spell[slot], ou spell[pact] com optin. Os espaços disponíveis do ator aparecem em um menu suspenso. O consumo é sempre de um espaço. Ative Escalonamento para restringir os níveis dos espaços usando Mín. e Máx. Esses limites também se aplicam aos espaços de pacto.",
   	"AC5E.OptinSpellSlot.Unavailable": "AC5E: {actor} não possui mais um espaço de {slot} disponível no nível selecionado. O consumo do espaço foi ignorado.",
   	"AC5E.OptinSpellSlot.Choice": "Espaço de magia a consumir",
@@ -624,7 +628,10 @@
       		"Once": "Uma Vez",
       		"OncePerTurn": "Uma Vez por Turno",
       		"OncePerRound": "Uma Vez por Rodada",
-      		"OncePerCombat": "Uma Vez por Combate"
+      		"OncePerCombat": "Uma Vez por Combate",
+			"OncePerTurnPerTarget": "Uma Vez por Turno por Alvo",
+      		"OncePerRoundPerTarget": "Uma Vez por Rodada por Alvo",
+      		"OncePerCombatPerTarget": "Uma Vez por Combate por Alvo"
     	},
     	"Button": {
       		"Apply": "Aplicar",
