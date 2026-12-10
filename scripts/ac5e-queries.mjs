@@ -5,16 +5,6 @@ import Settings from './ac5e-settings.mjs';
 import { consumeSpellSlot } from './ac5e-spell-slots.mjs';
 const CADENCE_FLAG_KEY = 'cadence';
 
-function _buildCadenceFlagReplacement(state) {
-	return {
-		flags: {
-			[Constants.MODULE_ID]: {
-				[CADENCE_FLAG_KEY]: foundry.data.operators.ForcedReplacement.create(state),
-			},
-		},
-	};
-}
-
 function _isMissingDocumentError(err) {
 	const message = String(err?.message ?? err ?? '').toLowerCase();
 	return message.includes('does not exist') || message.includes('not found');
@@ -62,19 +52,14 @@ export async function _doQueries({
 	}
 }
 
-export async function _setCombatCadenceFlag({ combatUuid, state } = {}) {
-	if (!combatUuid || !state) return false;
+export async function _setCombatCadenceFlag({ combatUuid, reset = false, uses = [] } = {}) {
+	if (!combatUuid) return false;
 	const activeGM = game.users.activeGM;
 	if (!activeGM) return false;
 	try {
-		if (activeGM.id === game.user?.id) {
-			const combat = _safeFromUuidSync(combatUuid);
-			if (!combat) return false;
-			await combat.update(_buildCadenceFlagReplacement(state), { ac5eCadenceSync: true, diff: false });
-			return true;
-		}
-		await activeGM.query(Constants.GM_COMBAT_CADENCE_UPDATE, { combatUuid, state });
-		return true;
+		const request = { combatUuid, reset, uses };
+		if (activeGM.id === game.user?.id) return await _gmCombatCadenceUpdate(request);
+		return await activeGM.query(Constants.GM_COMBAT_CADENCE_UPDATE, request);
 	} catch (err) {
 		console.error('setCombatCadenceFlag failed:', err);
 		return false;
@@ -198,14 +183,39 @@ export function _gmStatusToggles({ validStatusTogglesGM = [] } = {}) {
 	return ac5eQueue.add(() => statusToggles(entries));
 }
 
-export async function _gmCombatCadenceUpdate({ combatUuid, state } = {}) {
+export async function _gmCombatCadenceUpdate({ combatUuid, reset = false, uses = [] } = {}) {
 	if (!game.user?.isGM) return false;
-	if (!combatUuid || !state) return false;
-	const combat = _safeFromUuidSync(combatUuid);
-	if (!combat) return false;
 	try {
-		await combat.update(_buildCadenceFlagReplacement(state), { ac5eCadenceSync: true, diff: false });
-		return true;
+		return await ac5eQueue.add(async () => {
+			const combat = _safeFromUuidSync(combatUuid);
+			if (combat?.documentName !== 'Combat') return false;
+			const current = combat.getFlag(Constants.MODULE_ID, CADENCE_FLAG_KEY);
+			const updatedAt = Math.max(Date.now(), (Number(current?.updatedAt) || 0) + 1);
+			const last = { round: combat.round, turn: combat.turn, combatantId: combat.combatant?.id ?? null };
+			const flagPath = `flags.${Constants.MODULE_ID}.${CADENCE_FLAG_KEY}`;
+			const update = {};
+			if (reset) {
+				update[flagPath] = foundry.data.operators.ForcedReplacement.create({
+					schema: 1,
+					used: { oncePerTurn: {}, oncePerRound: {}, oncePerCombat: {} },
+					last,
+					updatedAt,
+				});
+			} else {
+				if (!combat.active) return false;
+				for (const { cadence, entry } of uses) {
+					if (!['oncePerTurn', 'oncePerRound', 'oncePerCombat'].includes(cadence) || !entry?.id) continue;
+					if (cadence === 'oncePerTurn' && (entry.usedRound !== last.round || entry.usedTurn !== last.turn || entry.usedCombatantId !== last.combatantId)) continue;
+					const path = `${flagPath}.used.${cadence}.${entry.id}`;
+					update[path] = entry;
+				}
+				if (!Object.keys(update).length) return false;
+				update[`${flagPath}.schema`] = 1;
+				update[`${flagPath}.updatedAt`] = updatedAt;
+			}
+			const applied = await combat.update(update, { ac5eCadenceSync: true, diff: false });
+			return applied ? updatedAt : false;
+		});
 	} catch (err) {
 		console.error(`${Constants.GM_COMBAT_CADENCE_UPDATE} failed for ${combatUuid}:`, err);
 		return false;

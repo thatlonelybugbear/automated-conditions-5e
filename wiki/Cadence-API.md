@@ -23,6 +23,10 @@ flags.automated-conditions-5e.cadence
 
 GM writes are authoritative. Player writes route through AC5e GM query handlers.
 
+With no explicit target, these helpers use Foundry's `game.combat`. Once the Combat Tracker is rendered, this is the encounter selected in that tracker. Before the tracker renders, Foundry falls back to the first applicable active encounter. The world's active scene and the scene open on your canvas can differ. An unlinked encounter has no scene restriction and can appear on multiple scenes.
+
+Pass `combatUuid` or `combat` to address a specific encounter regardless of the tracker selection. If both are supplied, `combatUuid` takes precedence. Cadence uses queued by a roll stay with the encounter evaluated for that roll when the tracker selection changes.
+
 ## reset
 
 ```js

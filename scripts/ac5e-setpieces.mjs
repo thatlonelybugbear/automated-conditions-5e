@@ -96,16 +96,6 @@ export function loadPersistentStatusEffectOverrides(state = null) {
 }
 const CADENCE_FLAG_KEY = 'cadence';
 
-function _buildCadenceFlagReplacement(state) {
-	return {
-		flags: {
-			[Constants.MODULE_ID]: {
-				[CADENCE_FLAG_KEY]: foundry.data.operators.ForcedReplacement.create(state),
-			},
-		},
-	};
-}
-
 function _preserveStandaloneSignedDiceFormula(expression) {
 	if (typeof expression !== 'string') return null;
 	const trimmed = expression.trim();
@@ -323,11 +313,6 @@ function _getCadenceBucketEntry(bucket, id) {
 	return bucket[id] ?? foundry.utils.getProperty(bucket, id) ?? null;
 }
 
-function _setCadenceBucketEntry(bucket, id, value) {
-	if (!bucket || !id) return;
-	foundry.utils.setProperty(bucket, id, value);
-}
-
 function _isOncePerRoundBlocked(entry, combat) {
 	if (!entry || !combat) return false;
 	const usedRound = _toFiniteNumberOrNull(entry.usedRound ?? entry.round);
@@ -365,12 +350,19 @@ function _resolveCadenceAnchor(combat, evalData = {}) {
 		return { turn: index, combatantId: turns[index]?.id ?? null };
 	};
 	const tokenId = evalData?.tokenId ?? evalData?.rollingActor?.token?.id ?? null;
+	const tokenSceneId = getTokenDocument(evalData?.tokenUuid ?? evalData?.rollingActor?.token)?.parent?.id;
 	if (tokenId) {
-		const byToken = resolveBy((combatant) => (combatant?.tokenId ?? combatant?.token?.id) === tokenId);
+		const byToken = resolveBy((combatant) => (combatant?.tokenId ?? combatant?.token?.id) === tokenId
+			&& (!tokenSceneId || !combatant?.sceneId || combatant.sceneId === tokenSceneId));
 		if (byToken) return byToken;
 	}
+	const actorUuid = evalData?.actorUuid ?? evalData?.rollingActor?.uuid;
+	if (actorUuid) {
+		const byActor = resolveBy((combatant) => combatant?.actor?.uuid === actorUuid);
+		if (byActor) return byActor;
+	}
 	const actorId = evalData?.actorId ?? evalData?.rollingActor?.id ?? null;
-	if (actorId) {
+	if (!actorUuid && actorId) {
 		const byActor = resolveBy((combatant) => (combatant?.actor?.id ?? combatant?.actorId) === actorId);
 		if (byActor) return byActor;
 	}
@@ -400,12 +392,11 @@ function _getCadenceUseKey(cadence, id, targetActorUuid) {
 	return { cadenceKey, id: `${id}:target:${targetActorUuid}` };
 }
 
-function _isCadenceUseBlocked({ cadence, id, cadenceKey, cadenceId, pendingUses = [] }) {
+function _isCadenceUseBlocked({ combat, cadence, id, cadenceKey, cadenceId, pendingUses = [] }) {
 	if (!cadenceKey || !id) return false;
-	const combat = game.combat;
 	if (!combat?.active) return cadenceKey === 'oncePerCombat';
 	const pendingBlocked = pendingUses.some((entry) =>
-		(entry.cadenceId ?? entry.id) === cadenceId && normalizeCadence(entry.cadence) === cadence,
+		entry.cadenceCombatUuid === combat.uuid && (entry.cadenceId ?? entry.id) === cadenceId && normalizeCadence(entry.cadence) === cadence,
 	);
 	if (pendingBlocked) {
 		if (ac5e?.debug?.auraCadenceOptins && String(id).includes(':aura:')) {
@@ -424,6 +415,9 @@ function _isCadenceUseBlocked({ cadence, id, cadenceKey, cadenceId, pendingUses 
 	if (!bucket || typeof bucket !== 'object') return false;
 	const entry = _getCadenceBucketEntry(bucket, cadenceId);
 	if (!entry) return false;
+	if (cadenceKey === 'oncePerTurn' && Object.hasOwn(entry, 'usedCombatantId')) {
+		return entry.usedRound === combat.round && entry.usedTurn === combat.turn && entry.usedCombatantId === (combat.combatant?.id ?? null);
+	}
 	if (ac5e?.debug?.auraCadenceOptins && String(id).includes(':aura:')) {
 		console.warn('AC5E aura cadence blocked by recorded state', {
 			id,
@@ -436,51 +430,27 @@ function _isCadenceUseBlocked({ cadence, id, cadenceKey, cadenceId, pendingUses 
 }
 
 async function _recordCadencePendingUses(pendingUses = []) {
-	if (!Array.isArray(pendingUses) || !pendingUses.length) return;
-	const combat = game.combat;
-	if (!combat?.active) return;
-	const cadenceEntries = pendingUses.filter((entry) => entry?.cadence && entry?.id);
-	if (!cadenceEntries.length) return;
-	const state = _getCadenceState(combat);
-	const now = Date.now();
-	const round = _toFiniteNumberOrNull(combat.round);
-	const turn = _toFiniteNumberOrNull(combat.turn);
-	const combatantId = combat.combatant?.id ?? null;
-	let changed = false;
-	for (const entry of cadenceEntries) {
-		const cadence = normalizeCadence(entry.cadence)?.replace(/PerTarget$/, '');
-		if (!cadence) continue;
-		const bucket = state.used[cadence] ?? (state.used[cadence] = {});
-		const cadenceTurn = _toFiniteNumberOrNull(entry?.cadenceTurn);
-		const cadenceCombatantId = entry?.cadenceCombatantId ?? null;
-		const cadenceId = entry.cadenceId ?? entry.id;
-		_setCadenceBucketEntry(bucket, cadenceId, {
-			id: cadenceId,
-			name: entry.name ?? entry.id,
+	const byCombat = new Map();
+	for (const pending of pendingUses) {
+		const cadence = normalizeCadence(pending?.cadence)?.replace(/PerTarget$/, '');
+		const combatUuid = pending?.cadenceCombatUuid;
+		if (!cadence || !combatUuid || !pending.cadenceStep || !pending.id) continue;
+		const { round, turn, combatantId } = pending.cadenceStep;
+		const entry = {
+			id: pending.cadenceId ?? pending.id,
+			name: pending.name ?? pending.id,
 			round,
 			usedRound: round,
 			usedTurn: turn,
-			turn: cadenceTurn ?? turn,
-			combatantId: cadenceCombatantId ?? combatantId,
-			timestamp: now,
-		});
-		if (ac5e?.debug?.auraCadenceOptins && String(entry?.id ?? '').includes(':aura:')) {
-			console.warn('AC5E aura cadence recorded', {
-				id: entry.id,
-				cadence,
-				cadenceTurn,
-				cadenceCombatantId,
-				name: entry?.name,
-				modeFamily: entry?.modeFamily,
-				optin: entry?.optin,
-			});
-		}
-		changed = true;
+			usedCombatantId: combatantId,
+			turn: pending.cadenceTurn ?? turn,
+			combatantId: pending.cadenceCombatantId ?? combatantId,
+			timestamp: Date.now(),
+		};
+		if (!byCombat.has(combatUuid)) byCombat.set(combatUuid, []);
+		byCombat.get(combatUuid).push({ cadence, entry });
 	}
-	if (!changed) return;
-	state.last = { round, turn, combatantId };
-	state.updatedAt = now;
-	await _setCombatCadenceFlag({ combatUuid: combat.uuid, state });
+	await Promise.all([...byCombat].map(([combatUuid, uses]) => _setCombatCadenceFlag({ combatUuid, uses })));
 }
 
 export async function _syncCombatCadenceFlags(combat, _update, _options) {
@@ -489,49 +459,35 @@ export async function _syncCombatCadenceFlags(combat, _update, _options) {
 	if (_options?.ac5eCadenceSync) return true;
 	const { nextRound, nextTurn, nextCombatantId, hasRoundUpdate, hasTurnUpdate } = _resolveNextCombatCadenceStep(combat, _update);
 	if (!hasRoundUpdate && !hasTurnUpdate) return true;
-	const state = _getCadenceState(combat);
-	const previousRound = _toFiniteNumberOrNull(state?.last?.round);
-	const previousTurn = _toFiniteNumberOrNull(state?.last?.turn);
-	const previousCombatantId = state?.last?.combatantId ?? null;
+	const previousRound = _toFiniteNumberOrNull(combat.round);
+	const previousTurn = _toFiniteNumberOrNull(combat.turn);
+	const previousCombatantId = combat.combatant?.id ?? null;
 	const roundChanged = nextRound !== previousRound;
 	const turnChanged = nextTurn !== previousTurn;
 	const combatantChanged = nextCombatantId !== previousCombatantId;
 	if (!roundChanged && !turnChanged && !combatantChanged) return true;
-	if (roundChanged || turnChanged || combatantChanged) state.used.oncePerTurn = {};
-	state.last = { round: nextRound, turn: nextTurn, combatantId: nextCombatantId };
-	state.updatedAt = Date.now();
-	foundry.utils.mergeObject(_update, _buildCadenceFlagReplacement(state));
+	const flagPath = `flags.${Constants.MODULE_ID}.${CADENCE_FLAG_KEY}`;
+	foundry.utils.setProperty(_update, `${flagPath}.used.oncePerTurn`, foundry.data.operators.ForcedReplacement.create({}));
+	foundry.utils.setProperty(_update, `${flagPath}.last`, { round: nextRound, turn: nextTurn, combatantId: nextCombatantId });
 	return true;
 }
 
-export async function resetCadenceFlags({ combat = game.combat, combatUuid } = {}) {
-	let targetCombat = combat;
-	if (!targetCombat && combatUuid) targetCombat = _safeFromUuidSync(combatUuid);
-	if (typeof targetCombat === 'string') targetCombat = _safeFromUuidSync(targetCombat);
-	if (!targetCombat?.uuid) return false;
-	const state = _getCadenceState(targetCombat);
-	state.used = {
-		oncePerTurn: {},
-		oncePerRound: {},
-		oncePerCombat: {},
-	};
-	state.last = {
-		round: _toFiniteNumberOrNull(targetCombat.round),
-		turn: _toFiniteNumberOrNull(targetCombat.turn),
-		combatantId: targetCombat.combatant?.id ?? null,
-	};
-	state.updatedAt = Date.now();
-	const applied = await _setCombatCadenceFlag({ combatUuid: targetCombat.uuid, state });
-	if (!applied) return false;
-	await _waitForCadenceUpdate(targetCombat, state.updatedAt);
-	return true;
+function _resolveCadenceCombat({ combat, combatUuid } = {}) {
+	const target = combatUuid ?? combat ?? game.combat;
+	const resolved = typeof target === 'string' ? _safeFromUuidSync(target) : target;
+	return resolved?.documentName === 'Combat' ? resolved : null;
 }
 
-export function inspectCadenceFlags({ combat = game.combat, combatUuid } = {}) {
-	let targetCombat = combat;
-	if (!targetCombat && combatUuid) targetCombat = _safeFromUuidSync(combatUuid);
-	if (typeof targetCombat === 'string') targetCombat = _safeFromUuidSync(targetCombat);
-	if (!targetCombat?.uuid) return null;
+export async function resetCadenceFlags(options) {
+	const targetCombat = _resolveCadenceCombat(options);
+	if (!targetCombat) return false;
+	const updatedAt = await _setCombatCadenceFlag({ combatUuid: targetCombat.uuid, reset: true });
+	return typeof updatedAt === 'number' && await _waitForCadenceUpdate(targetCombat, updatedAt);
+}
+
+export function inspectCadenceFlags(options) {
+	const targetCombat = _resolveCadenceCombat(options);
+	if (!targetCombat) return null;
 	const cadence = foundry.utils.duplicate(targetCombat.getFlag(Constants.MODULE_ID, CADENCE_FLAG_KEY) ?? {});
 	return {
 		combatUuid: targetCombat.uuid,
@@ -3530,8 +3486,9 @@ function handleUses({ actorType, change, effect, evalData, updateArrays, debug, 
 		? undefined
 		: evalData.opponentActor?.actorUuid ?? evalData.opponentActorUuid;
 	const cadenceUse = _getCadenceUseKey(cadence, id, targetActorUuid);
+	const combat = hasCadence ? game.combat : null;
 	if (!cadenceUse || _isCadenceUseBlocked({
-		cadence, id, cadenceKey: cadenceUse.cadenceKey, cadenceId: cadenceUse.id, pendingUses: updateArrays?.pendingUses,
+		combat, cadence, id, cadenceKey: cadenceUse.cadenceKey, cadenceId: cadenceUse.id, pendingUses: updateArrays?.pendingUses,
 	})) return false;
 	const isTransfer = effect.transfer;
 	if (isOnce && !isTransfer) {
@@ -4157,13 +4114,16 @@ function handleUses({ actorType, change, effect, evalData, updateArrays, debug, 
 	}
 	const hasPendingUpdates = Object.values(pendingUpdates).some((updates) => updates.length);
 	if (hasPendingUpdates || hasCadence) {
-		const cadenceAnchor = _resolveCadenceAnchor(game.combat, evalData);
+		const cadenceAnchor = _resolveCadenceAnchor(combat, evalData);
+		const cadenceStep = combat?.active ? { round: combat.round, turn: combat.turn, combatantId: combat.combatant?.id ?? null } : undefined;
 		updateArrays.pendingUses.push({
 			id,
 			baseId,
 			name: effect.name,
 			cadence,
 			cadenceId: cadence?.endsWith('PerTarget') ? cadenceUse.id : undefined,
+			cadenceCombatUuid: cadenceStep ? combat.uuid : undefined,
+			cadenceStep,
 			cadenceTurn: cadenceAnchor.turn,
 			cadenceCombatantId: cadenceAnchor.combatantId,
 			optin: isOptin,
@@ -4228,7 +4188,7 @@ export function _applyPendingUses(pendingUses = []) {
 		pushContexts(pending.itemUpdates, validItemUpdates);
 		pushContexts(pending.itemUpdatesGM, validItemUpdatesGM);
 	}
-	_recordCadencePendingUses(pendingUses).catch((err) => console.warn('AC5E cadence tracking failed', err));
+	const cadencePromise = _recordCadencePendingUses(pendingUses).catch((err) => console.warn('AC5E cadence tracking failed', err));
 
 	const queuePromise = ac5eQueue
 		.add(async () => {
@@ -4290,7 +4250,7 @@ export function _applyPendingUses(pendingUses = []) {
 
 	const uniqueEffectDeletionsGM = Array.from(new Set(validEffectDeletionsGM.filter((uuid) => typeof uuid === 'string' && uuid.length)));
 	_doQueries({ validActivityUpdatesGM, validActorUpdatesGM, validStatusTogglesGM, validEffectDeletionsGM: uniqueEffectDeletionsGM, validEffectUpdatesGM, validItemUpdatesGM });
-	return queuePromise;
+	return Promise.all([queuePromise, cadencePromise]).then(() => undefined);
 }
 
 function _asFiniteNumber(value) {
