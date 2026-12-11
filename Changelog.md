@@ -1,3 +1,10 @@
+## 14.612.3.3
+
+- Fixed the editor to use bracket notation for hyphenated enum keys and array indices.
+  - `attackMode["thrown-offhand"]` is the correct syntax.
+  - Legacy entries using `attackMode.thrown-offhand` are invalid and should be updated when encountered. A backward compatibility patch is in place to support existing entries.
+- Fixed d20 conditions so that `hasAdvantage` and `hasDisadvantage` correctly reflect the configured advantage mode.
+
 ## 14.612.3.2
 
 - Fixed cadence uses getting lost during simultaneous rolls and cadence resets affecting the wrong combat.

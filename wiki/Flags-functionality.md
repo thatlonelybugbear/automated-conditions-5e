@@ -442,10 +442,10 @@ In addition to actor data, some useful values are also available:
 | `tool`                 | if relevant roll; usage `tool.thief` |
 | `distance`             | Distance between rolling and target token if both available |
 | `hasAttack`            | `true` if the activity has an attack |
-| `hasAdvantage`         | `true` if the attack had advantage |
-| `hasDisadvantage`      | `true` if the d20 roll has disadvantage |
-| `hasTransitAdvantage`  | `true` when AC5E has added transient advantage to the current d20 roll |
-| `hasTransitDisadvantage` | `true` when AC5E has added transient disadvantage to the current d20 roll |
+| `hasAdvantage`         | `true` when the available d20 roll mode is advantage |
+| `hasDisadvantage`      | `true` when the available d20 roll mode is disadvantage |
+| `hasTransitAdvantage`  | `true` if AC5e found an advantage source while configuring the d20 roll. Can still be `true` if the roll ends up normal. |
+| `hasTransitDisadvantage` | `true` if AC5e found a disadvantage source while configuring the d20 roll. Can still be `true` if the roll ends up normal. |
 | `isCritical`           | `true` if the d20 roll was a critical |
 | `isFumble`             | `true` if the d20 roll was a fumble |
 | `hasDamage`            | `true` if the activity deals damage |
