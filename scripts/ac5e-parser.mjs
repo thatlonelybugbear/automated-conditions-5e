@@ -55,7 +55,12 @@ export function evaluateCondition(expression, sandbox, debug) {
 	const proxySandbox = createProxySandbox(sandbox, 'condition');
 
 	try {
-		const result = new Function('sandbox', `with (sandbox) { return (${expression}); }`)(proxySandbox);
+		// Older versions of the editor inserted the hyphenated attack mode as a dot path.
+		const compatibleExpression = expression.replace(
+			/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\x60(?:\\.|[^\x60\\])*\x60|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*|(?<![\p{ID_Continue}$./])(attackMode\.thrown-offhand)(?![\p{ID_Continue}$./-])/gu,
+			(match, legacy) => legacy ? 'attackMode["thrown-offhand"]' : match,
+		);
+		const result = new Function('sandbox', `with (sandbox) { return (${compatibleExpression}); }`)(proxySandbox);
 		debug.log?.('AC5E._ac5eSafeEval [condition OK]', { expression, result, effectUuid: debug.effectUuid, proxySandbox, sandbox });
 		return !!result;
 	} catch (err) {
