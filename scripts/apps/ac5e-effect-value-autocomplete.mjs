@@ -188,7 +188,7 @@ export function buildEffectValueAutocompleteEntries(effect) {
 		if (!root.endsWith('Actor')) continue;
 		for (const [key, preset] of Object.entries(transformationPresets)) {
 			const label = preset?.label ? game.i18n.localize(preset.label) : key;
-			addEntry(entries, getTransformationPresetPath(`${root}.transformationPresets`, key), `AC5E transformation preset (${label})`);
+			addEntry(entries, getPropertyAccessPath(`${root}.transformationPresets`, key), `AC5E transformation preset (${label})`);
 		}
 	}
 	addConfigConstantEntries(entries);
@@ -199,7 +199,7 @@ export function buildEffectValueAutocompleteEntries(effect) {
 	return Array.from(entries.values()).sort((a, b) => a.identifier.localeCompare(b.identifier));
 }
 
-export function getTransformationPresetPath(path, key) {
+export function getPropertyAccessPath(path, key) {
 	return /^[A-Za-z_$][\w$]*$/.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`;
 }
 
@@ -236,7 +236,12 @@ function isLegacyActionTypeKey(identifier) {
 export function getAutocompletePrefix(input) {
 	const cursor = input.selectionStart ?? input.value.length;
 	const beforeCursor = input.value.slice(0, cursor);
-	return beforeCursor.match(/[A-Za-z_$][\w$-]*(?:\.(?:[A-Za-z_$][\w$-]*|\d+))*\.?$/)?.[0] ?? '';
+	return beforeCursor.match(/[A-Za-z_$][\w$-]*(?:\.(?:[A-Za-z_$][\w$-]*|\d+)|\[\d+\])*\.?$/)?.[0] ?? '';
+}
+
+export function formatConditionPath(path) {
+	if (!/^[A-Za-z_$][\w$]*(?:\.(?:[A-Za-z_$][\w$]*|\d+))*\.?(?:\(\))?$/.test(path)) return path;
+	return path.replace(/\.(\d+)(?=\.|\(|$)/g, '[$1]');
 }
 
 export function normalizeEffectKeyAutocompletePrefix(prefix) {
@@ -262,6 +267,7 @@ export function shouldActivateEffectValueAutocomplete(input, prefix = '') {
 }
 
 export function replaceAutocompletePrefix(input, prefix, replacement) {
+	replacement = formatConditionPath(replacement);
 	if (replacement === 'itemName' || replacement === 'activityName') replacement += '[""]';
 	const cursor = input.selectionStart ?? input.value.length;
 	const start = Math.max(0, cursor - prefix.length);
@@ -296,7 +302,7 @@ export function configureAc5eAutocompleteMenu(autocomplete) {
 }
 
 export function rankEffectValueAutocompleteEntries(entries, { inputValue = '', cursor = 0, prefix = '', limit = 40 } = {}) {
-	const normalizedPrefix = `${prefix ?? ''}`.toLowerCase();
+	const normalizedPrefix = String(prefix ?? '').replace(/\[(\d+)\]/g, '.$1').toLowerCase();
 	if (!normalizedPrefix) return [];
 	const ranked = [];
 	for (const entry of entries ?? []) {

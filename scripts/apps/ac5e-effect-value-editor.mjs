@@ -2,7 +2,8 @@ import {
 	buildEffectValueAutocompleteEntries,
 	configureAc5eAutocompleteMenu,
 	getAutocompletePrefix,
-	getTransformationPresetPath,
+	formatConditionPath,
+	getPropertyAccessPath,
 	rankEffectValueAutocompleteEntries,
 	replaceAutocompletePrefix,
 	shouldActivateEffectValueAutocomplete,
@@ -2092,15 +2093,16 @@ function resetAssistBrowserContext(root, assist, selectionState, textarea) {
 function returnToAssistRoots(root, assist, selectionState, textarea) {
 	const caret = Number(textarea.selectionStart ?? 0);
 	const token = extractAutocompleteToken(textarea.value, caret);
+	const tokenStart = caret - readAutocompleteToken(textarea.value, caret).length;
 	const activeRoot = root.dataset.ac5eAssistActiveRoot;
 	const tree = assist?.treesByRoot?.[activeRoot];
 	// Remove only an unfinished path at the caret; keep completed fields and other text.
 	if (token.startsWith(`${activeRoot}.`) && !/[\w.]/.test(textarea.value[caret] ?? '')
 		&& (token.endsWith('.') || !findTreeNodeByPath(tree, token)?.terminal)) {
-		textarea.value = textarea.value.slice(0, caret - token.length) + textarea.value.slice(caret);
-		textarea.setSelectionRange(caret - token.length, caret - token.length);
+		textarea.value = textarea.value.slice(0, tokenStart) + textarea.value.slice(caret);
+		textarea.setSelectionRange(tokenStart, tokenStart);
 		if (selectionState) {
-			selectionState.start = selectionState.end = caret - token.length;
+			selectionState.start = selectionState.end = tokenStart;
 			selectionState.recentAssistInsert = null;
 		}
 		textarea.dispatchEvent(new Event('input', { bubbles: true }));
@@ -2458,7 +2460,7 @@ function bindAssistStageContainer(container, root, assist, selectionState, texta
 		const hasPath = resolveAssistHasClausePath(root.dataset.ac5eAssistValuePath ?? '', valueButton.dataset.ac5eAssistValue ?? '');
 		if (groupPath) {
 			const value = `${valueButton.dataset.ac5eAssistValue ?? ''}`.replace(/^'/, '').replace(/'$/, '').replace(/\\'/g, "'");
-			valueButton.hidden = isAssistOrClauseSelected(textarea, `${groupPath}.${value}`);
+			valueButton.hidden = isAssistOrClauseSelected(textarea, getPropertyAccessPath(groupPath, value));
 		}
 		if (enumPath) valueButton.hidden = isAssistOrClauseSelected(textarea, enumPath);
 		if (equalityPath) valueButton.hidden = isAssistOrClauseSelected(textarea, equalityPath);
@@ -3861,7 +3863,7 @@ function insertAssistValueAtCursor(input, quotedValue, valuePath, selectionState
 	if (!path || !value) return insertAtCursor(input, value, selectionState);
 	const normalizedValue = value.replace(/^'/, '').replace(/'$/, '').replace(/\\'/g, "'");
 	if (path.endsWith('.transformationPresets')) {
-		const clause = getTransformationPresetPath(path, normalizedValue);
+		const clause = getPropertyAccessPath(path, normalizedValue);
 		if (tryReplaceTrailingValueAssistToken(input, clause, path, selectionState)) return;
 		return insertAtCursor(input, clause, selectionState);
 	}
@@ -3874,9 +3876,9 @@ function insertAssistValueAtCursor(input, quotedValue, valuePath, selectionState
 	}
 	const groupPath = resolveAssistValueGroupPath(path);
 	if (groupPath) {
-		const enumPath = `${groupPath}.${normalizedValue}`;
+		const enumPath = getPropertyAccessPath(groupPath, normalizedValue);
 		if (tryReplaceTrailingValueAssistToken(input, enumPath, groupPath, selectionState)) return;
-		if (tryAppendEnumPathClause(input, enumPath, selectionState)) return;
+		if (tryAppendEnumPathClause(input, enumPath, groupPath, selectionState)) return;
 		if (tryReplaceTrailingEnumPathToken(input, enumPath, groupPath, selectionState)) return;
 		return insertAtCursor(input, enumPath, selectionState);
 	}
@@ -3889,15 +3891,15 @@ function insertAssistValueAtCursor(input, quotedValue, valuePath, selectionState
 	}
 	if (isEnumAssistValuePath(path)) {
 		const basePath = resolveAssistEnumInsertionBasePath(input, path);
-		const enumPath = `${basePath}.${normalizedValue}`;
+		const enumPath = getPropertyAccessPath(basePath, normalizedValue);
 		if (tryReplaceTrailingValueAssistToken(input, enumPath, basePath, selectionState)) return;
-		if (tryAppendEnumPathClause(input, enumPath, selectionState)) return;
+		if (tryAppendEnumPathClause(input, enumPath, basePath, selectionState)) return;
 		if (tryReplaceTrailingEnumPathToken(input, enumPath, basePath, selectionState)) return;
 		return insertAtCursor(input, enumPath, selectionState);
 	}
 	if (path.endsWith('.damageTypes') || path.endsWith('.defaultDamageType')) {
-		const enumPath = `${path}.${normalizedValue}`;
-		if (tryAppendEnumPathClause(input, enumPath, selectionState)) return;
+		const enumPath = getPropertyAccessPath(path, normalizedValue);
+		if (tryAppendEnumPathClause(input, enumPath, path, selectionState)) return;
 		if (tryReplaceTrailingEnumPathToken(input, enumPath, path, selectionState)) return;
 		return insertAtCursor(input, enumPath, selectionState);
 	}
@@ -3998,9 +4000,9 @@ function resolveAssistEnumInsertionBasePath(input, path) {
 
 function resolveAssistEnumClausePath(input, path, quotedValue) {
 	const value = `${quotedValue ?? ''}`.trim().replace(/^'/, '').replace(/'$/, '').replace(/\\'/g, "'");
-	if (value && path.endsWith('.transformationPresets')) return getTransformationPresetPath(path, value);
+	if (value && path.endsWith('.transformationPresets')) return getPropertyAccessPath(path, value);
 	if (!value || !isEnumAssistValuePath(path)) return '';
-	return `${resolveAssistEnumInsertionBasePath(input, path)}.${value}`;
+	return getPropertyAccessPath(resolveAssistEnumInsertionBasePath(input, path), value);
 }
 
 function resolveAssistEqualityClausePath(path, quotedValue) {
@@ -4024,13 +4026,13 @@ function isAssistOrClauseSelected(input, clause) {
 		.includes(clause);
 }
 
-function tryAppendEnumPathClause(input, enumPath, selectionState = null) {
+function tryAppendEnumPathClause(input, enumPath, basePath, selectionState = null) {
 	const cursor = Number(input.selectionStart ?? input.value.length);
 	const selectionEnd = Number(input.selectionEnd ?? cursor);
 	if (cursor !== selectionEnd) return false;
 	const before = input.value.slice(0, cursor).trimEnd();
-	const escaped = escapeRegExp(enumPath.replace(/\.[^.]+$/, ''));
-	const match = before.match(new RegExp(`${escaped}\\.[A-Za-z0-9_]+\\s*$`));
+	const escaped = escapeRegExp(basePath);
+	const match = before.match(new RegExp(`${escaped}(?:\\.[A-Za-z_$][\\w$]*|\\["(?:\\\\.|[^"\\\\])*"\\])$`));
 	if (!match) return false;
 	const insertion = ` || ${enumPath}`;
 	input.value = `${input.value.slice(0, cursor)}${insertion}${input.value.slice(cursor)}`;
@@ -4260,9 +4262,12 @@ function buildExpandEditorAppId(editorId, inputName) {
 }
 
 function extractAutocompleteToken(text, caret) {
-	const left = `${text ?? ''}`.slice(0, Math.max(0, caret));
-	const match = left.match(/[A-Za-z_][A-Za-z0-9_.]*$/);
-	return match?.[0] ?? '';
+	return readAutocompleteToken(text, caret).replace(/\[(\d+)\]/g, '.$1');
+}
+
+function readAutocompleteToken(text, caret) {
+	const left = String(text ?? '').slice(0, Math.max(0, caret));
+	return left.match(/[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+|\[\d+\])*\.?$/)?.[0] ?? '';
 }
 
 function findTreeNodeByPath(rootNode, path) {
@@ -4284,7 +4289,7 @@ function replaceTokenAtCursorOrInsert(input, replacement, selectionState = null)
 	if (!text) return;
 	const insertion = resolveAssistInsertion(text);
 	const cursor = Number(input.selectionStart ?? input.value.length);
-	const token = extractAutocompleteToken(input.value, cursor);
+	const token = readAutocompleteToken(input.value, cursor);
 	if (!token) {
 		insertAtCursor(input, text, selectionState);
 		return;
@@ -4457,7 +4462,7 @@ function resolveAssistInsertion(text) {
 		const name = nameLookup[1];
 		return { text: `${name}[""]`, selectionStartOffset: name.length + 2, selectionLength: 0 };
 	}
-	const rawText = String(text ?? '');
+	const rawText = formatConditionPath(String(text ?? ''));
 	const trimmed = rawText.trim();
 	const placeholderMatch = rawText.match(/<[^>]+>/);
 	if (placeholderMatch) {
