@@ -136,7 +136,7 @@ function _collectionCount(collection) {
 	return 0;
 }
 
-function _resolveTransientBehaviorFormula(formula, transientRollState = {}) {
+function _resolveTransientBehaviorFormula(formula, sandbox) {
 	const rawFormula = String(formula ?? '').trim();
 	if (!rawFormula) return '';
 	const preserveStandaloneSignedDiceFormula = (expression) => {
@@ -152,12 +152,6 @@ function _resolveTransientBehaviorFormula(formula, transientRollState = {}) {
 	const normalizedFormula = rawFormula;
 	const preservedSignedDiceFormula = preserveStandaloneSignedDiceFormula(normalizedFormula);
 	if (preservedSignedDiceFormula) return preservedSignedDiceFormula;
-	const sandbox = {
-		hasTransitAdvantage: !!transientRollState?.hasTransitAdvantage,
-		hasTransitDisadvantage: !!transientRollState?.hasTransitDisadvantage,
-		hasAdvantage: !!transientRollState?.hasTransitAdvantage,
-		hasDisadvantage: !!transientRollState?.hasTransitDisadvantage,
-	};
 	const prepared = _ac5eSafeEval({ expression: normalizedFormula, sandbox, mode: 'formula' });
 	return typeof prepared === 'string' ? prepared.trim() : String(prepared ?? '').trim();
 }
@@ -166,6 +160,17 @@ function _getSandboxTransientRollState(options = {}) {
 	return {
 		hasTransitAdvantage: !!(options?.d20?.hasTransitAdvantage ?? options?.hasTransitAdvantage ?? options?.[Constants.MODULE_ID]?.hasTransitAdvantage),
 		hasTransitDisadvantage: !!(options?.d20?.hasTransitDisadvantage ?? options?.hasTransitDisadvantage ?? options?.[Constants.MODULE_ID]?.hasTransitDisadvantage),
+	};
+}
+
+export function getD20ConditionState(options = {}) {
+	const mode = options.d20?.advantageMode ?? options.advantageMode ?? options[Constants.MODULE_ID]?.advantageMode;
+	const advantage = Boolean(options.d20?.hasAdvantage ?? options.advantage);
+	const disadvantage = Boolean(options.d20?.hasDisadvantage ?? options.disadvantage);
+	return {
+		hasAdvantage: Number.isFinite(mode) ? mode > 0 : advantage && !disadvantage,
+		hasDisadvantage: Number.isFinite(mode) ? mode < 0 : disadvantage && !advantage,
+		..._getSandboxTransientRollState(options),
 	};
 }
 
@@ -582,8 +587,14 @@ export function _calcAdvantageMode(ac5eConfig, config, dialog, message, { skipSe
 		if (ac5eConfig.advantageBehavior?.mode === 'custom') {
 			const advantageFormula = String(ac5eConfig.advantageBehavior.advantageFormula ?? '').trim();
 			const disadvantageFormula = String(ac5eConfig.advantageBehavior.disadvantageFormula ?? '').trim();
-			const resolvedAdvantageFormula = transientRollState.hasTransitAdvantage ? _resolveTransientBehaviorFormula(advantageFormula, transientRollState) : '';
-			const resolvedDisadvantageFormula = transientRollState.hasTransitDisadvantage ? _resolveTransientBehaviorFormula(disadvantageFormula, transientRollState) : '';
+			const formulaState = getD20ConditionState({
+				advantage: config.advantage,
+				disadvantage: config.disadvantage,
+				hasTransitAdvantage: transientRollState.hasTransitAdvantage,
+				hasTransitDisadvantage: transientRollState.hasTransitDisadvantage,
+			});
+			const resolvedAdvantageFormula = transientRollState.hasTransitAdvantage ? _resolveTransientBehaviorFormula(advantageFormula, formulaState) : '';
+			const resolvedDisadvantageFormula = transientRollState.hasTransitDisadvantage ? _resolveTransientBehaviorFormula(disadvantageFormula, formulaState) : '';
 			const shouldConvertAdvantage = transientRollState.hasTransitAdvantage && !!resolvedAdvantageFormula;
 			const shouldConvertDisadvantage = transientRollState.hasTransitDisadvantage && !!resolvedDisadvantageFormula;
 			if (shouldConvertAdvantage) transientBehaviorParts.push(resolvedAdvantageFormula);
@@ -1367,20 +1378,8 @@ export function _createEvaluationSandbox({ subjectToken, opponentToken, sourceAc
 		else sandbox.isSuccess = sandbox.d20TotalOverTarget >= 0;
 	}
 	sandbox.isFail = typeof sandbox.isSuccess === 'boolean' ? !sandbox.isSuccess : undefined;
-	const resolvedD20Mode = sandboxOptions?.d20?.advantageMode ?? sandboxOptions?.advantageMode ?? sandboxOptions?.[Constants.MODULE_ID]?.advantageMode;
-	const transientRollState = _getSandboxTransientRollState(sandboxOptions);
-	sandbox.hasTransitAdvantage = transientRollState.hasTransitAdvantage;
-	sandbox.hasTransitDisadvantage = transientRollState.hasTransitDisadvantage;
+	Object.assign(sandbox, getD20ConditionState(sandboxOptions));
 	sandbox.advantageBehavior = _getConfiguredAdvantageBehavior({}, sandboxOptions);
-	if (typeof resolvedD20Mode === 'number') {
-		sandbox.hasAdvantage = resolvedD20Mode > 0;
-		sandbox.hasDisadvantage = resolvedD20Mode < 0;
-	} else {
-		sandbox.hasAdvantage = sandboxOptions?.d20?.hasAdvantage ?? sandboxOptions?.advantage;
-		sandbox.hasDisadvantage = sandboxOptions?.d20?.hasDisadvantage ?? sandboxOptions?.disadvantage;
-	}
-	sandbox.hasAdvantage = Boolean(sandbox.hasAdvantage || sandbox.hasTransitAdvantage);
-	sandbox.hasDisadvantage = Boolean(sandbox.hasDisadvantage || sandbox.hasTransitDisadvantage);
 	sandbox.isCritical = sandboxOptions?.isCritical ?? sandboxOptions?.d20?.isCritical;
 	sandbox.isFumble = sandboxOptions?.d20?.isFumble;
 

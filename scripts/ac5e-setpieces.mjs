@@ -31,7 +31,7 @@ import {
 } from './ac5e-helpers.mjs';
 import { consumeSpellSlot, getMaxSpellSlotLevel, getSpellSlotChoices, parseSpellSlotTarget } from './ac5e-spell-slots.mjs';
 import { _parseAddToSpec, _stringifyAddToSpec } from './ac5e-addTo.mjs';
-import { _ac5eActorRollData, _calcAdvantageMode, _createEvaluationSandbox, _createEvaluationSandboxLogSnapshot, _defineAuraDistances, _raceOrType } from './ac5e-runtimeLogic.mjs';
+import { _ac5eActorRollData, _calcAdvantageMode, _createEvaluationSandbox, _createEvaluationSandboxLogSnapshot, _defineAuraDistances, _raceOrType, getD20ConditionState } from './ac5e-runtimeLogic.mjs';
 import { autoRanged, canSee } from './ac5e-systemRules.mjs';
 import { _doQueries, _setCombatCadenceFlag, _setStatusEffectOverridesSetting } from './ac5e-queries.mjs';
 import { ac5eQueue, statusEffectsTables } from './ac5e-main.mjs';
@@ -806,6 +806,7 @@ function getRollProfileSignature(options = {}) {
 		skill: options.skill,
 		tool: options.tool,
 		attackMode: options.attackMode,
+		d20Mode: getD20ConditionState(options),
 		isCritical: options.isCritical,
 		isConcentration: options.isConcentration,
 		isDeathSave: options.isDeathSave,

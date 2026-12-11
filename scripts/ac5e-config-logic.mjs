@@ -553,6 +553,9 @@ function _buildBaseConfig(config, dialog, hookType, tokenId, targetId, options, 
 	ac5eConfig.preAC5eConfig.adv = config?.advantage === true || rollOptions.advantage === true;
 	ac5eConfig.preAC5eConfig.dis = config?.disadvantage === true || rollOptions.disadvantage === true;
 	ac5eConfig.preAC5eConfig.advantageMode = _getResolvedAdvantageMode(config);
+	if (['attack', 'check', 'save', 'init', 'initiative'].includes(hookType) && ac5eConfig.preAC5eConfig.advantageMode != null) {
+		options.advantageMode = ac5eConfig.preAC5eConfig.advantageMode;
+	}
 	return { ac5eConfig, actor, midiRoller, roller };
 }
 
