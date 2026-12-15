@@ -795,7 +795,7 @@ function isDamageEntryEligibleForSelectedTypes(entry, selectedTypes) {
 function shouldApplyDamageEntryToRoll(entry, rollIndex, rollType, { defaultMode = 'base', selectedTypes = undefined } = {}) {
 	if (selectedTypes && !hasRequiredDamageTypes(entry, selectedTypes)) return false;
 	const addTo = resolveEntryAddTo(entry, defaultMode);
-	const applies = _shouldApplyAddToRoll(addTo, rollIndex, rollType, defaultMode);
+	const applies = !(entry?.mode === 'extraDice' && addTo.optinId) && _shouldApplyAddToRoll(addTo, rollIndex, rollType, defaultMode);
 	debugTypeOverrideLog('base roll gate', {
 		label: entry?.label ?? entry?.name,
 		mode: entry?.mode,
@@ -1545,9 +1545,10 @@ export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', 
 	const baseDamageTypesArray = Array.isArray(baseDamageTypesByRoll) ? baseDamageTypesByRoll.map((types) => normalizeDamageTypeList(types)) : formulas.map(() => []);
 	const bonusPartsByRoll = formulas.map(() => []);
 	const bonusPartOptinIdsByRoll = formulas.map(() => []);
+	const getBonusPartOptinId = (entry) => String(entry?.optinId ?? entry?.id ?? '').trim().toLowerCase();
 	const addBonusPart = (index, part, entry) => {
 		bonusPartsByRoll[index].push(part);
-		bonusPartOptinIdsByRoll[index].push(String(entry?.optinId ?? entry?.id ?? '').trim().toLowerCase());
+		bonusPartOptinIdsByRoll[index].push(getBonusPartOptinId(entry));
 	};
 	const criticalBonusPartsByRoll = formulas.map(() => []);
 	const activeDamageTypesArray = Array.isArray(activeDamageTypesByRoll) ? activeDamageTypesByRoll.map((types) => normalizeDamageTypeList(types)) : originals.map(() => []);
@@ -1668,7 +1669,7 @@ export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', 
 		if (!normalizedTypes.length) return '';
 		return normalizedTypes.join('|');
 	};
-	const addSyntheticBonusRollPart = (types, part, criticalStatic = false) => {
+	const addSyntheticBonusRollPart = (types, part, criticalStatic, entry) => {
 		const normalizedTypes = types.map((type) => String(type ?? '').trim().toLowerCase()).filter(Boolean);
 		if (!part) return false;
 		const key = getSyntheticBonusRollKey(normalizedTypes);
@@ -1678,8 +1679,10 @@ export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', 
 			type: normalizedTypes[0],
 			types: [...normalizedTypes],
 			parts: [],
+			optinIds: [],
 		};
 		existing.parts.push(part);
+		existing.optinIds.push(getBonusPartOptinId(entry));
 		targetMap.set(key, existing);
 		const discoveredNewType = normalizedTypes.some((type) => !allTypes.has(type));
 		for (const type of normalizedTypes) allTypes.add(type);
@@ -1688,13 +1691,13 @@ export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', 
 	const applyBonusPartToType = (rollType, part, criticalStatic = false, entry = null) => {
 		if (!part || !rollType) return false;
 		const normalizedType = String(rollType).toLowerCase();
-		if (criticalStatic) return addSyntheticBonusRollPart([normalizedType], part, true);
+		if (criticalStatic) return addSyntheticBonusRollPart([normalizedType], part, true, entry);
 		const targetIndex = existingRollIndexByType.get(normalizedType);
 		if (Number.isInteger(targetIndex)) {
 			addBonusPart(targetIndex, part, entry);
 			return false;
 		}
-		return addSyntheticBonusRollPart([normalizedType], part);
+		return addSyntheticBonusRollPart([normalizedType], part, false, entry);
 	};
 	const applyExplicitBonusEntry = (entry, values) => {
 		let discoveredNewType = false;
@@ -1712,7 +1715,7 @@ export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', 
 				for (const part of parsedParts) {
 					const types = normalizeDamageTypeList(part.types);
 					if (types.length > 1) {
-						discoveredNewType = addSyntheticBonusRollPart(types, part.formula, criticalOnly) || discoveredNewType;
+						discoveredNewType = addSyntheticBonusRollPart(types, part.formula, criticalOnly, entry) || discoveredNewType;
 						continue;
 					}
 					discoveredNewType = applyBonusPartToType(part.type, part.formula, criticalOnly, entry) || discoveredNewType;
@@ -1726,7 +1729,7 @@ export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', 
 				const inlineTypes = normalizeDamageTypeList(parsedPart.types);
 				if (inlineTypes.length > 1) {
 					const allowedTypes = inlineTypes.filter((type) => _addToAllowsRollType(addTo, type));
-					if (allowedTypes.length) discoveredNewType = addSyntheticBonusRollPart(allowedTypes, parsedPart.formula, isCriticalStaticBonusEntry(entry)) || discoveredNewType;
+					if (allowedTypes.length) discoveredNewType = addSyntheticBonusRollPart(allowedTypes, parsedPart.formula, isCriticalStaticBonusEntry(entry), entry) || discoveredNewType;
 					for (const type of allowedTypes) matchedTypes.add(type);
 					continue;
 				}
@@ -1744,7 +1747,7 @@ export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', 
 						const rollType = getEffectiveDamageRollType(targetIndex);
 						if (!shouldApplyDamageEntryToRoll(entry, targetIndex, rollType, { selectedTypes: allTypes })) continue;
 						const criticalOnly = isCriticalStaticBonusEntry(entry);
-						if (criticalOnly) discoveredNewType = addSyntheticBonusRollPart([normalizedType], parsedPart.formula, true) || discoveredNewType;
+						if (criticalOnly) discoveredNewType = addSyntheticBonusRollPart([normalizedType], parsedPart.formula, true, entry) || discoveredNewType;
 						else addBonusPart(targetIndex, parsedPart.formula, entry);
 						matchedTypes.add(normalizedType);
 					}
@@ -1764,7 +1767,7 @@ export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', 
 			if (!shouldApplyDamageEntryToRoll(entry, index, rollType, { selectedTypes: allTypes })) return;
 				const criticalOnly = isCriticalStaticBonusEntry(entry);
 			for (const part of parts) {
-				if (criticalOnly) discoveredNewType = addSyntheticBonusRollPart([rollType], part, true) || discoveredNewType;
+				if (criticalOnly) discoveredNewType = addSyntheticBonusRollPart([rollType], part, true, entry) || discoveredNewType;
 				else addBonusPart(index, part, entry);
 			}
 		});
@@ -1775,6 +1778,7 @@ export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', 
 				if (!existing) continue;
 				if (!_addToAllowsRollType(addTo, key)) continue;
 				existing.parts.push(...parts);
+				existing.optinIds.push(...parts.map(() => getBonusPartOptinId(entry)));
 				targetMap.set(key, existing);
 			}
 		}
@@ -1802,13 +1806,13 @@ export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', 
 				if (!part) continue;
 			const criticalOnly = isCriticalStaticBonusEntry(entry);
 				if (inlineDamageTypes.length > 1) {
-					shouldRetryPendingBonusEntries = addSyntheticBonusRollPart(inlineDamageTypes, part, criticalOnly) || shouldRetryPendingBonusEntries;
+					shouldRetryPendingBonusEntries = addSyntheticBonusRollPart(inlineDamageTypes, part, criticalOnly, entry) || shouldRetryPendingBonusEntries;
 					continue;
 				}
 				if (!inlineDamageType) {
 					if (bonusPartsByRoll.length) {
 					const rollType = getEffectiveDamageRollType(0);
-						if (criticalOnly) shouldRetryPendingBonusEntries = addSyntheticBonusRollPart([rollType], part, true) || shouldRetryPendingBonusEntries;
+						if (criticalOnly) shouldRetryPendingBonusEntries = addSyntheticBonusRollPart([rollType], part, true, entry) || shouldRetryPendingBonusEntries;
 						else addBonusPart(0, part, entry);
 					}
 					continue;
@@ -1828,6 +1832,41 @@ export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', 
 		current.setSides = _getDamageDiceSetFromEntry(entry) ?? current.setSides;
 		targetedDiceStepsByOptinId.set(optinId, current);
 	}
+	const targetedExtraDiceByOptinId = new Map();
+	for (const entry of getDamageEntriesByMode(getConfigAC5E, allTypes, 'extraDice')) {
+		const { optinId } = resolveEntryAddTo(entry);
+		if (!optinId || ((entry.optin || entry.forceOptin) && !isOptinEntrySelected(entry))) continue;
+		const adjustments = targetedExtraDiceByOptinId.get(optinId) ?? [];
+		for (const value of entry.values ?? []) {
+			adjustments.push({ ..._parseExtraDiceValue(value), criticalStatic: isCriticalStaticExtraDiceEntry(entry) });
+		}
+		targetedExtraDiceByOptinId.set(optinId, adjustments);
+	}
+	const formulaReplacementData = getDamageFormulaReplacementData(getConfigAC5E);
+	const modifyTargetedExtraDice = (formula, optinId, isCriticalRoll, criticalParts) => {
+		const adjustments = targetedExtraDiceByOptinId.get(optinId);
+		if (!adjustments?.length) return formula;
+		let additive = 0;
+		let multiplier = 1;
+		let criticalAdditive = 0;
+		let criticalMultiplier = 1;
+		for (const adjustment of adjustments) {
+			if (adjustment.criticalStatic && isCriticalRoll) {
+				criticalAdditive += adjustment.additive;
+				criticalMultiplier *= adjustment.multiplier;
+			} else {
+				additive += adjustment.additive;
+				multiplier *= adjustment.multiplier;
+			}
+		}
+		return resolveDamageFormulaDataReferences(formula, formulaReplacementData).replace(/(\d*)d(\d+)([a-z0-9]*)?/gi, (match, count, sides, suffix = '') => {
+			const originalCount = Number(count || 1);
+			const nextCount = Math.max(0, originalCount * multiplier + additive);
+			const criticalCount = originalCount * Math.max(0, criticalMultiplier - 1) + criticalAdditive;
+			if (criticalCount > 0) criticalParts.push(`${criticalCount}d${sides}${suffix}`);
+			return `${count || nextCount !== 1 ? nextCount : ''}d${sides}${suffix}`;
+		});
+	};
 	const targetedBonusRollsByKey = new Map();
 	for (let index = 0; index < bonusPartsByRoll.length; index++) {
 		const retainedParts = [];
@@ -1878,8 +1917,12 @@ export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', 
 			.some((advantageEntry) => shouldApplyDamageEntryToSyntheticRoll(advantageEntry, syntheticRollType, syntheticRollTypes, { selectedTypes: allTypes }));
 		const hasDisadvantage = [...subjectDisadvantage, ...opponentDisadvantage]
 			.some((disadvantageEntry) => shouldApplyDamageEntryToSyntheticRoll(disadvantageEntry, syntheticRollType, syntheticRollTypes, { selectedTypes: allTypes }));
+		const criticalParts = [];
+		const isCriticalRoll = !criticalStatic && isRollCriticalForExtraDice(getConfigAC5E, formulas.length + offset);
 		let baseFormula = entry.parts?.length ? entry.parts.map((part, index) => {
-			const alteration = targetedDiceStepsByOptinId.get(entry.optinIds?.[index]);
+			const optinId = entry.optinIds?.[index];
+			part = modifyTargetedExtraDice(part, optinId, isCriticalRoll, criticalParts);
+			const alteration = targetedDiceStepsByOptinId.get(optinId);
 			return alteration ? part.replace(/(\d*)d(\d+)([a-z0-9]*)?/gi, (match, count, sides, existing = '') => `${count || ''}d${_applyDamageDiceAlteration(sides, alteration, _getDamageDiceStepProgression())}${existing}`) : part;
 		}).join(' + ') : '0';
 		const appliesToSynthetic = (change) => (!(change.optin || change.forceOptin) || isOptinEntrySelected(change))
@@ -1891,7 +1934,6 @@ export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', 
 			alteration.setSides = _getDamageDiceSetFromEntry(change) ?? alteration.setSides;
 		}
 		const extraDice = { additive: 0, multiplier: 1, criticalStaticAdditive: 0, criticalStaticMultiplier: 1 };
-		const isCriticalRoll = !criticalStatic && isRollCriticalForExtraDice(getConfigAC5E, formulas.length + offset);
 		for (const change of getDamageEntriesByMode(getConfigAC5E, allTypes, 'extraDice').filter(appliesToSynthetic)) {
 			for (const value of change.values ?? []) {
 				const parsed = _parseExtraDiceValue(value);
@@ -1904,7 +1946,6 @@ export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', 
 				}
 			}
 		}
-		const criticalParts = [];
 		baseFormula = baseFormula.replace(/(\d*)d(\d+)([a-z0-9]*)?/gi, (match, count, sides, existing = '') => {
 			const originalCount = Number(count || 1);
 			const nextCount = originalCount * extraDice.multiplier + extraDice.additive;
@@ -2040,7 +2081,6 @@ export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', 
 	const activeMinimizeArray = Array.isArray(activeMinimize) ? activeMinimize.map((value) => !!value) : originals.map(() => !!activeMinimize);
 	const activeAdvDisArray = Array.isArray(activeAdvDis) ? activeAdvDis : originals.map(() => activeAdvDis ?? '');
 	const activeDamageTypeArray = Array.isArray(activeDamageTypeByRoll) ? activeDamageTypeByRoll : originals.map(() => undefined);
-	const formulaReplacementData = getDamageFormulaReplacementData(getConfigAC5E);
 	const diceRegex = /(\d*)d(\d+)([a-z0-9]*)?/gi;
 	const diceProgression = _getDamageDiceStepProgression();
 	const applyTargetedDiceStep = (formula, optinId) => {
@@ -2048,13 +2088,19 @@ export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', 
 		if (!alteration) return formula;
 		return formula.replace(diceRegex, (match, count, sides, existing = '') => `${count || ''}d${_applyDamageDiceAlteration(sides, alteration, diceProgression)}${existing}`);
 	};
+	const targetedCriticalPartsByRoll = originals.map(() => []);
+	const displayedBonusPartsByRoll = bonusPartsByRoll.map((parts, index) => parts.map((part, partIndex) => {
+		const optinId = bonusPartOptinIdsByRoll[index]?.[partIndex];
+		const adjusted = modifyTargetedExtraDice(part, optinId, isRollCriticalForExtraDice(getConfigAC5E, index), targetedCriticalPartsByRoll[index]);
+		return applyTargetedDiceStep(adjusted, optinId);
+	}));
 	const criticalBonusDamageByRoll = originals.map(() => '');
 	getConfigAC5E.preservedInitialData.modified = originals.map((formula, index) => {
 		// dnd5e must retain this standalone part to refresh its applied rule bonus.
 		const formulaParts = formula.split('+').map((part) => part.trim());
 		const hasRuleBonus = formulaParts.includes('@ruleBonus');
 		if (hasRuleBonus) formula = formulaParts.filter((part) => part !== '@ruleBonus').join(' + ');
-		const optinBonusParts = (bonusPartsByRoll[index] ?? []).map((part, partIndex) => applyTargetedDiceStep(part, bonusPartOptinIdsByRoll[index]?.[partIndex]));
+		const optinBonusParts = displayedBonusPartsByRoll[index] ?? [];
 		const baseCriticalBonusDamage = normalizeCriticalBonusDamageFormula(getConfigAC5E.preservedInitialData?.baseCriticalBonusDamageByRoll?.[index]);
 		const baseAdvDis = baseAdvDisByRoll[index] ?? '';
 		const bonusAdvDis = bonusAdvDisByRoll[index] ?? '';
@@ -2117,7 +2163,7 @@ export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', 
 			bonusDamageFormula = wrapDamageFormulaAdvantage(bonusDamageFormula, bonusAdvDis);
 			nextFormula = [baseDamageFormula, bonusDamageFormula].filter(Boolean).join(' + ');
 		}
-		let criticalBonusDamage = [...criticalStaticParts, ...(criticalBonusPartsByRoll[index] ?? [])].filter(Boolean).join(' + ');
+		let criticalBonusDamage = [...criticalStaticParts, ...targetedCriticalPartsByRoll[index], ...(criticalBonusPartsByRoll[index] ?? [])].filter(Boolean).join(' + ');
 		for (const op of formulaOperatorTokensByRoll[index] ?? []) criticalBonusDamage = applyFormulaOperatorToAllTerms(criticalBonusDamage, op);
 		criticalBonusDamageByRoll[index] = criticalBonusDamage;
 		return hasRuleBonus ? [nextFormula, '@ruleBonus'].filter(Boolean).join(' + ') : nextFormula;
@@ -2130,7 +2176,6 @@ export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', 
 	const multiplierChanged = extraDiceAdjustments.some((adj, index) => activeExtraDiceMultiplierArray[index] !== adj.multiplier);
 	const diceStepChanged = diceStepTotals.some((alteration, index) => activeDiceStepsArray[index] !== alteration.steps || getConfigAC5E.preservedInitialData.activeDiceSets?.[index] !== alteration.setSides);
 	const formulaOperatorChanged = !areStringMatrixEqual(activeFormulaOperatorsArray, formulaOperatorTokensByRoll);
-	const displayedBonusPartsByRoll = bonusPartsByRoll.map((parts, index) => parts.map((part, partIndex) => applyTargetedDiceStep(part, bonusPartOptinIdsByRoll[index]?.[partIndex])));
 	const optinBonusChanged = !areStringMatrixEqual(activeOptinBonusPartsArray, displayedBonusPartsByRoll);
 	const appendedBonusChanged = !areBonusRollEntriesEqual(activeAppendedBonusRolls, appendedBonusRolls);
 	const activeCriticalBonusDamageArray =
