@@ -2,6 +2,7 @@ import Constants from './ac5e-constants.mjs';
 import { captureRollTokenDocuments, getTokenDocument, getTokenPlaceable } from './helpers/ac5e-helpers-token.mjs';
 import { getDistanceMeasurement } from './helpers/ac5e-helpers-distance.mjs';
 import Settings from './ac5e-settings.mjs';
+import { canSee } from './ac5e-systemRules.mjs';
 import { _syncResolvedFastForwardD20Override } from './helpers/ac5e-helpers-fast-forward.mjs';
 import {
 	_activeModule,
@@ -211,7 +212,7 @@ function _resolveSystemModeLabel(baseKey, detail) {
 	return `${base} (${detailLabel})`;
 }
 
-function collectNativeD20RollMode({ actor, options, hookType, ac5eConfig, config, midiTracker }) {
+function collectNativeD20RollMode({ actor, options, hookType, ac5eConfig, config, midiTracker, dodgeVisibility }) {
 	const { ability, skill, tool } = options;
 	const initiative = hookType === 'init' || options.isInitiative;
 	const type = initiative ? 'initiative' : config.hookNames?.includes('toolCheck') ? 'tool' : skill ? 'skill' : tool ? 'tool' : (config[`${hookType}Type`] ?? 'ability');
@@ -263,7 +264,13 @@ function collectNativeD20RollMode({ actor, options, hookType, ac5eConfig, config
 	for (const [side, key, suppressedKey] of [['advantages', 'advantage', 'noAdvantage'], ['disadvantages', 'disadvantage', 'noDisadvantage']]) {
 		counts[side].count = Math.max(0, counts[side].count);
 		const labels = midiTracker ? _getMidiAttackAttributionEntries(config.workflow, side === 'advantages' ? 'ADV' : 'DIS') : [];
-		ac5eConfig.subject[key].push(...Array.from({ length: counts[side].count }, (_, index) => labels[index] ?? labels[0] ?? _localize('AC5E.SystemMode')));
+		const gateDodge = side === 'advantages' && dodgeVisibility && counts.override == null && !counts[side].suppressed && counts[side].count > 0;
+		if (gateDodge) {
+			ac5eConfig.subject.advantage.push(dodgeVisibility);
+			ac5eConfig.optinSelected ??= {};
+			ac5eConfig.optinSelected[dodgeVisibility.id] ??= dodgeVisibility.preselected;
+		}
+		ac5eConfig.subject[key].push(...Array.from({ length: counts[side].count - Number(!!gateDodge) }, (_, index) => labels[index] ?? labels[0] ?? _localize('AC5E.SystemMode')));
 		if (counts[side].suppressed) {
 			const value = side === 'advantages' ? '<=0' : '>=0';
 			const names = [...new Set([...matchedRules].filter((rule) => String(rule.value) === value).map((rule) => rule.effect?.name).filter(Boolean))];
@@ -275,6 +282,24 @@ function collectNativeD20RollMode({ actor, options, hookType, ac5eConfig, config
 	return { adv: counts.advantages.count, dis: counts.disadvantages.count, override: counts.override };
 }
 
+function getDodgeSaveVisibilityOptin(actor, options, hookType) {
+	if (hookType !== 'save' || options.ability !== 'dex' || options.isConcentration || options.isDeathSave) return null;
+	if (!settings.automateStatuses || !settings.additionalAutomations.has('dodging') || !actor.statuses.has('dodging') || !actor.hasConditionEffect('dexteritySaveAdvantage')) return null;
+	if (!(actor.system?.attributes?.movement?.max > 0) || options._ac5eSourceOnly) return null;
+	const dodger = getTokenPlaceable(getTokenDocument(options.sourceTokenUuid));
+	const source = getTokenPlaceable(getTokenDocument(options.targetTokenUuid));
+	if (!dodger || !source || dodger === source) return null;
+	const name = _i18nConditions('Dodging');
+	return {
+		id: `ac5e:visibility:${dodger.id}:${source.id}:dodger-can-see-save-source`,
+		name, label: _localize('AC5E.DodgerCanSeeSaveSource'), tooltipLabel: name,
+		hook: 'save', mode: 'advantage', actorType: 'subject', target: 'subject',
+		optin: true, preselected: canSee(dodger, source), evaluation: true,
+		sourceActorId: actor.id, sourceActorName: actor.name,
+		changeKey: 'ac5e.synthetic.dodging.save',
+	};
+}
+
 function getSystemRollConfig({ actor, options, hookType, ac5eConfig, config = {} }) {
 	if (!actor || hookType === 'damage' || hookType === 'use') return {};
 	const systemMode = { adv: 0, dis: 0 };
@@ -282,9 +307,10 @@ function getSystemRollConfig({ actor, options, hookType, ac5eConfig, config = {}
 	const { ability, skill, tool } = options || {};
 	const native = !_activeModule('midi-qol');
 	const midiTracker = !native && hookType === 'attack' ? config.workflow?.attackRollModifierTracker : null;
-	if (native || hookType === 'attack') {
-		Object.assign(systemMode, collectNativeD20RollMode({ actor, options, hookType, ac5eConfig, config, midiTracker }));
-		if (!native) systemMode.midiAttack = true;
+	const dodgeVisibility = getDodgeSaveVisibilityOptin(actor, options, hookType);
+	if (native || hookType === 'attack' || dodgeVisibility) {
+		Object.assign(systemMode, collectNativeD20RollMode({ actor, options, hookType, ac5eConfig, config, midiTracker, dodgeVisibility }));
+		if (!native && hookType === 'attack') systemMode.midiAttack = true;
 		if (midiTracker?.counts) systemMode.midiSources = true;
 		if (options.isConcentration && _hasItem(actor, _localize('AC5E.WarCaster'))) ac5eConfig.subject.advantage.push(_localize('AC5E.WarCaster'));
 		if (skill === 'ste' && autoArmorChecks.hasStealthDisadvantage) {
@@ -321,7 +347,7 @@ function getSystemRollConfig({ actor, options, hookType, ac5eConfig, config = {}
 			});
 		}
 	}
-	if (!native && ability && ['check', 'save'].includes(hookType)) {
+	if (!native && !dodgeVisibility && ability && ['check', 'save'].includes(hookType)) {
 		if (options.isConcentration) {
 			if (_hasItem(actor, _localize('AC5E.WarCaster'))) ac5eConfig.subject.advantage.push(_localize('AC5E.WarCaster'));
 			const { mode, max, min, modeCounts } = getConcOrDeathOrInitRollObject({ actor, type: 'concentration' }) || {};

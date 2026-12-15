@@ -688,6 +688,19 @@ export function _ac5eChecks({ ac5eConfig, subjectToken, opponentToken, updatesOn
 				if (settings.debug) console.log(type, test);
 				const effectName = withStatusOverrideLabel(tables?.[status]?.name, statusOutcome?.overrideName);
 				if (effectName) {
+					if (status === 'dodging' && options.hook === 'attack' && type === 'opponent' && test === 'disadvantage' && context.subjectToken && context.opponentToken) {
+						const id = `ac5e:visibility:${context.subjectToken.id}:${context.opponentToken.id}:dodger-can-see-attacker`;
+						const preselected = canSee(context.opponentToken, context.subjectToken);
+						ac5eConfig.opponent.disadvantage.push({
+							id, name: effectName, label: _localize('AC5E.DodgerCanSeeAttacker'), tooltipLabel: effectName,
+							hook: 'attack', mode: 'disadvantage', actorType: 'opponent', target: 'opponent',
+							optin: true, preselected, forceOptin: false, evaluation: true,
+							sourceActorId: actor.id, sourceActorName: actor.name,
+							changeKey: 'ac5e.synthetic.dodging.attack',
+						});
+						addDefaultOptinSelection(ac5eConfig, id, preselected);
+						continue;
+					}
 					if (status === 'charmed' && options.hook === 'use' && type === 'subject' && test === 'fail') {
 						const id = `ac5e:charmed:${actorTokens.subject.uuid}:${actorTokens.opponent.uuid}:use`;
 						const preselected = !!(context.hasAttack || context.hasDamage);
@@ -843,6 +856,9 @@ function applyChecksSnapshot(ac5eConfig, snapshot) {
 	if (!snapshot) return;
 	ac5eConfig.subject = cloneCheckSide(snapshot.subject ?? {});
 	ac5eConfig.opponent = cloneCheckSide(snapshot.opponent ?? {});
+	for (const entry of ac5eConfig.opponent.disadvantage ?? []) {
+		if (entry?.changeKey === 'ac5e.synthetic.dodging.attack') addDefaultOptinSelection(ac5eConfig, entry.id, entry.preselected);
+	}
 	ac5eConfig.parts = foundry.utils.duplicate(snapshot.parts ?? []);
 	ac5eConfig.targetADC = foundry.utils.duplicate(snapshot.targetADC ?? []);
 	ac5eConfig.extraDice = foundry.utils.duplicate(snapshot.extraDice ?? []);
@@ -946,15 +962,15 @@ function filterAttackStatusesForMidiVisibility(actorStatuses) {
 function addSyntheticVisibilityAttackOptins(ac5eConfig, subjectToken, opponentToken) {
 	if (ac5eConfig?.hookType !== 'attack' || !settings.visibilityChecks || !subjectToken || !opponentToken) return;
 	if (midiHandlesInvisibilityAttackRules()) return;
-	const subjectCanSeeTarget = canSee(subjectToken, opponentToken);
-	const targetCanSeeSubject = canSee(opponentToken, subjectToken);
+	const subjectCannotSeeTarget = !canSee(subjectToken, opponentToken);
+	const targetCannotSeeSubject = !canSee(opponentToken, subjectToken);
 	const subject = subjectToken.actor;
 	const modernRules = settings.dnd5eModernRules;
 	const opponentAlert2014 = !modernRules && opponentToken.actor?.items.some((item) => item.name.includes(_localize('AC5E.Alert')));
 	const hidingAlreadyGrantsAttackAdvantage = settings.additionalAutomations.has('hiding') && subject?.statuses.has('hiding') && !opponentAlert2014;
 	const syntheticEntries = [];
 
-	if (!subjectCanSeeTarget) {
+	if (subjectCannotSeeTarget) {
 		syntheticEntries.push({
 			id: `ac5e:visibility:${subjectToken.id}:${opponentToken.id}:cannot-see-target`,
 			name: _localize('AC5E.CannotSeeTarget'),
@@ -971,7 +987,7 @@ function addSyntheticVisibilityAttackOptins(ac5eConfig, subjectToken, opponentTo
 			changeKey: 'ac5e.synthetic.visibility.cannotSeeTarget',
 		});
 	}
-	if (!targetCanSeeSubject && !hidingAlreadyGrantsAttackAdvantage) {
+	if (targetCannotSeeSubject && !hidingAlreadyGrantsAttackAdvantage) {
 		syntheticEntries.push({
 			id: `ac5e:visibility:${subjectToken.id}:${opponentToken.id}:target-cannot-see-attacker`,
 			name: _localize('AC5E.TargetCannotSeeAttacker'),
@@ -1099,10 +1115,11 @@ function buildStatusEffectsTables() {
 
 		dodging: mkStatus('dodging', _i18nConditions('Dodging'), {
 			attack: {
-				opponent: (ctx) =>
-					settings.additionalAutomations.has('dodging') && ctx.opponentToken && ctx.subject && canSee(ctx.opponentToken, ctx.subjectToken) && !ctx.opponent?.statuses.has('incapacitated') && ctx.opponentMove ?
-						'disadvantage'
-					:	'',
+				opponent: (ctx) => {
+					if (!settings.additionalAutomations.has('dodging') || !ctx.opponentToken || !ctx.subjectToken || !ctx.opponentMove) return '';
+					if (!ctx.opponent?.hasConditionEffect('dexteritySaveAdvantage')) return '';
+					return 'disadvantage';
+				},
 			},
 		}),
 
