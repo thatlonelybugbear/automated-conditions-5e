@@ -375,6 +375,12 @@ export function canSee(source, target, status) {
 		if (_canSeeDebugEnabled()) console.warn('AC5e: No valid tokens for canSee check');
 		return false;
 	}
+	if (source.document?.sight?.enabled === false && _canSeeDebugEnabled()) {
+		console.debug('AC5e: Observer token vision is disabled. The canSee result may differ from a check with token vision enabled.', {
+			observer: source.document.uuid ?? source.id,
+			target: target.document?.uuid ?? target.id,
+		});
+	}
 	const detectionModes = CONFIG.Canvas?.detectionModes ?? {};
 	const matchedModes = new Set();
 	const { visionSource, temporaryVision, detectionModes: tokenDetectionModes } = _getVisionSourceForCanSee(source);
