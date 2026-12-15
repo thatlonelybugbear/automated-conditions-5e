@@ -1694,8 +1694,8 @@ function buildAddToScopedEntries() {
 			{ value: 'all', label: editorLabel('All') },
 			{ value: 'base', label: editorLabel('BaseDamage') },
 			{ value: 'bonus', label: editorLabel('BonusDamage') },
+			{ value: 'optin', label: editorLabel('SelectedOptin') },
 		],
-		optin: [{ value: 'optin()', label: editorLabel('SelectedOptin') }],
 		targets: [
 			{ value: 'include', label: editorLabel('IncludeTypes') },
 			{ value: 'exclude', label: editorLabel('ExcludeTypes') },
@@ -1981,13 +1981,11 @@ function renderAssistEntryGroups(assist) {
 	}
 	if (assist?.scope === 'addTo') {
 		const parts = Array.isArray(assist?.scopedEntries?.parts) ? assist.scopedEntries.parts : [];
-		const optin = Array.isArray(assist?.scopedEntries?.optin) ? assist.scopedEntries.optin : [];
 		const targets = Array.isArray(assist?.scopedEntries?.targets) ? assist.scopedEntries.targets : [];
 		const damageTypes = Array.isArray(assist?.scopedEntries?.damageTypes) ? assist.scopedEntries.damageTypes : [];
 		const healingTypes = Array.isArray(assist?.scopedEntries?.healingTypes) ? assist.scopedEntries.healingTypes : [];
 		return `
 			${renderAssistActionFieldset(editorAssist('WhichDamageParts'), parts, 'ac5e-assist-addto-part', 'button', 'addto-parts', true)}
-			${renderAssistActionFieldset(editorAssist('SelectedOptin'), optin, 'ac5e-assist-addto-optin', 'button', 'addto-optin', true)}
 			${renderAssistActionFieldset(editorAssist('TypeFilters'), targets, 'ac5e-assist-addto-target', 'button', 'addto-targets', true)}
 			${renderAssistActionFieldset(editorAssist('DamageTypes'), damageTypes, 'ac5e-assist-addto-type', 'button', 'addto-damage', true)}
 			${renderAssistActionFieldset(editorAssist('HealingTypes'), healingTypes, 'ac5e-assist-addto-type', 'button', 'addto-healing', true)}
@@ -2227,13 +2225,6 @@ function prepareLambdaAssist(root, assist, scopeOverride = '') {
 		assistRoot.addEventListener('click', (event) => {
 			const target = event.target instanceof Element ? event.target : null;
 			if (!target) return;
-			const optinButton = target.closest('[data-ac5e-assist-addto-optin]');
-			if (optinButton instanceof HTMLElement) {
-				const value = `${optinButton.getAttribute('data-ac5e-assist-addto-optin') ?? ''}`.trim();
-				if (!value) return;
-				setAddToAssistValue(textarea, assistRoot, value, selectionState, value.indexOf('(') + 1);
-				return;
-			}
 			const partButton = target.closest('[data-ac5e-assist-addto-part]');
 			if (partButton instanceof HTMLElement) {
 				const part = `${partButton.getAttribute('data-ac5e-assist-addto-part') ?? ''}`.trim();
@@ -3195,8 +3186,14 @@ function focusAddToAssistTarget(textarea, root, target, selectionState = null) {
 
 function applyAddToAssistPart(textarea, root, part, selectionState = null) {
 	if (!(textarea instanceof HTMLTextAreaElement) || !(root instanceof HTMLElement)) return;
+	if (part === 'optin') {
+		const value = /^\s*optin\s*\(/i.test(textarea.value) ? textarea.value : 'optin()';
+		setAddToAssistValue(textarea, root, value, selectionState, value.indexOf('(') + 1);
+		return;
+	}
 	const spec = getParsedAddToAssistSpec(textarea.value);
 	spec.parts = part;
+	spec.optinId = null;
 	spec.explicitParts = true;
 	const nextValue = _stringifyAddToSpec(spec);
 	const target = detectAddToAssistTarget(root, textarea, spec);
@@ -3248,19 +3245,24 @@ function applyAddToAssistType(textarea, root, type, selectionState = null) {
 function syncAddToAssistUi(root, textarea) {
 	if (!(root instanceof HTMLElement) || !(textarea instanceof HTMLTextAreaElement)) return;
 	const spec = getParsedAddToAssistSpec(textarea.value);
+	const selectedOptin = /^\s*optin\s*\(/i.test(textarea.value);
 	const target = detectAddToAssistTarget(root, textarea, spec);
 	root.dataset.ac5eAddToTypeTarget = target;
 	for (const button of root.querySelectorAll('[data-ac5e-assist-addto-part]')) {
 		const value = `${button.getAttribute('data-ac5e-assist-addto-part') ?? ''}`.trim();
-		button.classList.toggle('active', value === (spec.parts ?? 'all'));
+		const active = value === (selectedOptin ? 'optin' : spec.parts ?? 'all');
+		button.classList.toggle('active', active);
+		button.setAttribute('aria-pressed', String(active));
 	}
 	for (const button of root.querySelectorAll('[data-ac5e-assist-addto-target]')) {
 		const value = `${button.getAttribute('data-ac5e-assist-addto-target') ?? ''}`.trim();
-		button.classList.toggle('active', value === target);
+		button.disabled = selectedOptin;
+		button.classList.toggle('active', !selectedOptin && value === target);
 	}
 	const activeTypeSet = new Set(target === 'exclude' ? spec.excludeTypes : spec.includeTypes);
 	for (const button of root.querySelectorAll('[data-ac5e-assist-addto-type]')) {
 		const value = `${button.getAttribute('data-ac5e-assist-addto-type') ?? ''}`.trim();
+		button.disabled = selectedOptin;
 		button.hidden = activeTypeSet.has(value);
 	}
 }
