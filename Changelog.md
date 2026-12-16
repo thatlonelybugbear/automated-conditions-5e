@@ -1,3 +1,12 @@
+## 14.612.4
+
+- With Hiding and Dodging automation enabled, a Hiding attacker gets an “Is the attacker hidden from the dodger?” checkbox against an eligible defender. It starts checked if the defender cannot see the attacker and removes Dodge's disadvantage while checked.
+- With Hiding and Dodging automation enabled, eligible Dexterity saves from a Hiding source offer “Is the source of the save hidden from the dodger?” It starts checked if the dodger cannot see the source and removes only Dodge's advantage while checked.
+- Fixed visibility checks for observers with Token Vision disabled. AC5E temporarily initializes vision from Foundry's token data and supplies missing ordinary sight modes.
+- With AC5E debugging enabled, visibility checks log the observer and target when the observer's token vision is off.
+- Fixed `damage.extraDice` with `addTo=optin(identifier)` so it changes only the matching damage bonus. For example, `bonus=-1; addTo=optin(sneak-attack)` reduces a selected `5d6` Sneak Attack to `4d6`.
+- The effect editor now shows **Selected Optin** alongside **All**, **Base Damage**, and **Bonus Damage**. Selecting it disables type filters and writes the existing `optin(identifier)` syntax.
+
 ## 14.612.3.3
 
 - Fixed the editor to use bracket notation for hyphenated enum keys and array indices.

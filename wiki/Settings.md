@@ -1,7 +1,8 @@
 Applies to version: `14.606.3` and later.
 ## Additional Automated Rules (default none selected)
 Select each automation independently. Saved Boolean Expanded Conditions and Heavy settings are migrated once to the selection. Existing selections, including an empty selection, are preserved.
-- `Dodging`: Attacker disadvantage when the target can see the attacker, can move, and is not incapacitated.
+- `Dodging`: Attacker disadvantage when the target can see the attacker, can move, and is not incapacitated. With Hiding automation enabled, attacks from a Hiding attacker against an eligible dodger offer “Is the attacker hidden from the dodger?” The box starts checked unless Blindsight or Truesight detects the attacker. Checking the box removes Dodge's attack disadvantage.
+  On a Dexterity save where native Dodge would grant advantage, a Hiding source offers “Is the source of the save hidden from the dodger?” when Hiding automation is enabled. The box starts checked if the dodger cannot see the source. Checking it removes only Dodge's advantage.
 - `Hiding`: Advantage on attacks, disadvantage for attackers, and initiative advantage under modern rules.
 - `Raging`: Spellcasting restrictions, following the Item Use Rules setting.
 - `Underwater Combat`: Underwater weapon attack restrictions.
