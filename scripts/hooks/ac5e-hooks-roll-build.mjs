@@ -11,7 +11,7 @@ import {
 import Constants from '../ac5e-constants.mjs';
 import { applyOptinCriticalToDamageConfig, syncCriticalStaticBonusDamageRollOptions } from './ac5e-hooks-dialog-damage-state.mjs';
 import { setOptinSelections } from './ac5e-hooks-dialog-optins.mjs';
-import { appendPartsToD20Config, collectPreservedExternalD20Parts, getD20ActivePartsSnapshot, refreshAttackAutoRangeState } from './ac5e-hooks-dialog-d20-state.mjs';
+import { appendPartsToD20Config, collectPreservedExternalD20Parts, getD20ActivePartsSnapshot, hasAttackRangeFailure, refreshAttackAutoRangeState } from './ac5e-hooks-dialog-d20-state.mjs';
 import { getMessageForConfigTargets } from './ac5e-hooks-target-attack.mjs';
 import { getMessageTargets, resolveTargets, syncTargetsToConfigAndMessage } from './ac5e-hooks-target-context.mjs';
 import { applyExplicitModeOverride, mirrorD20ModeState } from './ac5e-hooks-roll-post.mjs';
@@ -87,9 +87,7 @@ export function buildRollConfig(app, rollConfig, formData, index, hook, deps) {
 	deps.calcAdvantageMode(ac5eConfig, rollConfig, undefined, undefined, { skipSetProperties: true });
 	applyExplicitModeOverride(ac5eConfig, rollConfig);
 	if (ac5eConfig.hookType === 'attack') {
-		const rangeFailure = rollConfig.target === 999 && ac5eConfig.subject.fail.some((entry) =>
-			entry?.fastForwardCategory === 'outOfRange' && _isOptinSelectionActive(ac5eConfig.optinSelected?.[entry.id]),
-		);
+		const rangeFailure = hasAttackRangeFailure(ac5eConfig, rollConfig);
 		if (!rangeFailure) {
 			const finalizedSimpleCover = finalizeSimpleCover5eTargets(ac5eConfig, rollConfig, app?.message ?? targetMessage);
 			if (!finalizedSimpleCover) applyTargetADCStateToD20Config(ac5eConfig, rollConfig);

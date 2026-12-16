@@ -376,6 +376,12 @@ export function applyAttackRangeState({ ac5eConfig, activity, sourceToken, singl
 	}
 }
 
+export function hasAttackRangeFailure(ac5eConfig, config) {
+	return config.target === 999 && ac5eConfig.subject.fail.some((entry) =>
+		entry?.changeKey === 'ac5e.synthetic.outOfRange' && _isOptinSelectionActive(ac5eConfig.optinSelected?.[entry.id]),
+	);
+}
+
 function refreshDialogAttackState(dialog, ac5eConfig, nextSelections = {}, deps) {
 	if (!dialog?.config || ac5eConfig?.hookType !== 'attack') return null;
 	captureDialogAttackAbilityState(dialog, ac5eConfig);

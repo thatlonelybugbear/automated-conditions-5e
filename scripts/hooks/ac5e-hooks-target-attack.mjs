@@ -1,6 +1,6 @@
 import { _getMessageFlagScope, _resolveUseMessageContext } from '../ac5e-helpers.mjs';
 import Constants from '../ac5e-constants.mjs';
-import { refreshAttackAutoRangeState } from './ac5e-hooks-dialog-d20-state.mjs';
+import { hasAttackRangeFailure, refreshAttackAutoRangeState } from './ac5e-hooks-dialog-d20-state.mjs';
 import { getAssociatedRollMessage } from './ac5e-hooks-message-association.mjs';
 import { getMessageTargets, resolveTargets, syncTargetsToConfigAndMessage } from './ac5e-hooks-target-context.mjs';
 
@@ -43,7 +43,19 @@ export function refreshAttackTargetsForSubmission(dialog, config, ac5eConfig, me
 	config.disadvantage = undefined;
 	deps.calcAdvantageMode(ac5eConfig, config, undefined, undefined, { skipSetProperties: true });
 	deps.applyExplicitModeOverride(ac5eConfig, config);
-	if (game.modules.get('midi-qol')?.active) {
+	if (hasAttackRangeFailure(ac5eConfig, config)) {
+		const failedTargets = finalTargets.map((entry) => ({ ...entry, ac: config.target }));
+		syncTargetsToConfigAndMessage(ac5eConfig, failedTargets, message, targetDeps, { preferTargets: true });
+		for (const roll of rolls ?? []) {
+			roll.options ??= {};
+			roll.options.target = config.target;
+			roll.options.criticalSuccess = 21;
+			if (roll.d20?.options) {
+				roll.d20.options.target = config.target;
+				roll.d20.options.criticalSuccess = 21;
+			}
+		}
+	} else if (game.modules.get('midi-qol')?.active) {
 		syncTargetsToConfigAndMessage(ac5eConfig, ac5eConfig.options?.targets ?? finalTargets, message, targetDeps);
 	}
 	restoreAppliedAttackRollState(config, ac5eConfig, preservedD20State);
