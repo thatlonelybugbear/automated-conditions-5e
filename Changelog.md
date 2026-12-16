@@ -1,3 +1,9 @@
+## 14.612.4.1
+
+- Fixed range checks for weapons with both melee and ranged attack modes. Melee reach and ranged penalties now follow the selected attack mode and their respective settings.
+- Fixed native attack ranges on gridded scenes with blank Units. A 5-foot or equivalent metric reach counts as one space.
+- Corrected automatic Sharpshooter eligibility under the 2024 rules. The explicit `sharpShooter` flag can still override eligibility.
+
 ## 14.612.4
 
 - With Hiding and Dodging automation enabled, a Hiding attacker gets an “Is the attacker hidden from the dodger?” checkbox against an eligible defender. It starts checked if the defender cannot see the attacker and removes Dodge's disadvantage while checked.
