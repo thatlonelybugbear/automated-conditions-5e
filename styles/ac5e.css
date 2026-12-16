@@ -756,9 +756,17 @@
 	overflow-x: hidden;
 }
 
-.ac5e-cover-fieldset {
+.ac5e-optional-bonuses .ac5e-cover-fieldset,
+.ac5e-ask-permission-bonuses .ac5e-cover-fieldset {
+	border: 0;
 	min-width: 0;
 	margin: 0;
+	padding: 0;
+}
+
+.ac5e-optional-bonuses .ac5e-cover-fieldset > legend,
+.ac5e-ask-permission-bonuses .ac5e-cover-fieldset > legend {
+	padding-inline: 0;
 }
 
 .ac5e-optin-row > * {
