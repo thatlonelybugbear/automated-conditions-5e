@@ -87,14 +87,19 @@ export function buildRollConfig(app, rollConfig, formData, index, hook, deps) {
 	deps.calcAdvantageMode(ac5eConfig, rollConfig, undefined, undefined, { skipSetProperties: true });
 	applyExplicitModeOverride(ac5eConfig, rollConfig);
 	if (ac5eConfig.hookType === 'attack') {
-		const finalizedSimpleCover = finalizeSimpleCover5eTargets(ac5eConfig, rollConfig, app?.message ?? targetMessage);
-		if (!finalizedSimpleCover) applyTargetADCStateToD20Config(ac5eConfig, rollConfig);
-		if (finalizedSimpleCover) applySimpleCover5eTooltip(ac5eConfig, app?.message ?? targetMessage);
+		const rangeFailure = rollConfig.target === 999 && ac5eConfig.subject.fail.some((entry) =>
+			entry?.fastForwardCategory === 'outOfRange' && _isOptinSelectionActive(ac5eConfig.optinSelected?.[entry.id]),
+		);
+		if (!rangeFailure) {
+			const finalizedSimpleCover = finalizeSimpleCover5eTargets(ac5eConfig, rollConfig, app?.message ?? targetMessage);
+			if (!finalizedSimpleCover) applyTargetADCStateToD20Config(ac5eConfig, rollConfig);
+			if (finalizedSimpleCover) applySimpleCover5eTooltip(ac5eConfig, app?.message ?? targetMessage);
+		}
 		syncTargetsToConfigAndMessage(ac5eConfig, ac5eConfig.options?.targets ?? [], targetMessage, {
 			Constants,
 			getMessageFlagScope: _getMessageFlagScope,
-		});
-		applySimpleCover5eSingleTargetTotalCover(rollConfig, targetMessage, ac5eConfig.options?.targets);
+		}, { preferTargets: rangeFailure });
+		if (!rangeFailure) applySimpleCover5eSingleTargetTotalCover(rollConfig, targetMessage, ac5eConfig.options?.targets);
 		if (ac5e?.debugTargetADC)
 			console.warn('AC5E targetADC: buildRollConfig target', {
 				hook: ac5eConfig.hookType,

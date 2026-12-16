@@ -1,6 +1,6 @@
-import { _getDistance, _hasValidTargets, _localize, _safeFromUuidSync } from '../ac5e-helpers.mjs';
+import { _getDistance, _hasValidTargets, _safeFromUuidSync } from '../ac5e-helpers.mjs';
 import { runAc5eRollPhase } from './ac5e-hooks-roll-phase.mjs';
-import { autoRanged } from '../ac5e-systemRules.mjs';
+import { applyAttackRangeState } from './ac5e-hooks-dialog-d20-state.mjs';
 import { forceDialogConfigureForOptins } from './ac5e-hooks-roll-dialog-configure.mjs';
 import { applySimpleCover5eLibraryMode, applySimpleCover5eTooltip } from '../integrations/ac5e-simplecover5e.mjs';
 import { prepareWavesCover } from '../integrations/ac5e-waves.mjs';
@@ -234,30 +234,6 @@ export function resolveAttackRollTargetContext({ hook, config, messageForTargets
 	if (sourceToken && singleTargetToken) options.distance = _getDistance(sourceToken, singleTargetToken);
 	logResolvedTargets('attack', sourceToken, singleTargetToken, options);
 	return { invalidTargets, sourceToken, singleTargetToken };
-}
-
-export function applyAttackRangeState({ ac5eConfig, activity, sourceToken, singleTargetToken, options, config }) {
-	if (!sourceToken || !singleTargetToken) return;
-	ac5eConfig.subject.rangeNotes = [];
-	const failLabel = _localize('AC5E.OutOfRange');
-	const nearbyLabel = _localize('AC5E.NearbyFoe');
-	const longLabel = _localize('RangeLong');
-	ac5eConfig.subject.fail = (ac5eConfig.subject.fail ?? []).filter((entry) => {
-		if (entry === failLabel) return false;
-		if (!entry || typeof entry !== 'object') return true;
-		const label = String(entry.label ?? entry.name ?? entry.id ?? '').trim();
-		return label !== failLabel;
-	});
-	ac5eConfig.subject.disadvantage = (ac5eConfig.subject.disadvantage ?? []).filter((entry) => entry !== nearbyLabel && entry !== longLabel);
-	const { nearbyFoe, inRange, range, longDisadvantage, outOfRangeFail, rangeNotes = [] } = autoRanged(activity, sourceToken, singleTargetToken, { ...options, ac5eConfig });
-	if (nearbyFoe) ac5eConfig.subject.disadvantage.push(nearbyLabel);
-	ac5eConfig.subject.rangeNotes.push(...rangeNotes);
-	if (outOfRangeFail && !config.workflow?.AoO && !inRange && !ac5eConfig.subject.fail.includes(failLabel)) {
-		ac5eConfig.subject.fail.push(failLabel);
-	}
-	if (range === 'long' && longDisadvantage) {
-		ac5eConfig.subject.disadvantage.push(longLabel);
-	}
 }
 
 export function applyAttackHeavyState({ ac5eConfig, item, actionType, sourceActor, sourceToken, opponentToken, modernRules, automateHeavy }) {

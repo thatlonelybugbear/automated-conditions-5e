@@ -63,6 +63,7 @@ export default class Settings {
 	static AUTOMATE_WAVES_COVER = 'wavesCover';
 	static AUTOMATE_ARMOR_PROF_SPELL_USE = 'autoArmorSpellUse';
 	static AUTOMATE_RANGE_CHECKS = 'autoRangeChecks';
+	static KEEP_FAST_FORWARD = 'keepFastForward';
 	static AUTOMATE_EXHAUSTION = 'autoExhaustion';
 	static AUTOMATE_ENCUMBRANCE = 'autoEncumbrance';
 	static TARGETING = 'targeting';
@@ -271,6 +272,23 @@ export default class Settings {
 			config: true,
 			default: [],
 		});
+		game.settings.register(Constants.MODULE_ID, Settings.KEEP_FAST_FORWARD, {
+			name: 'AC5E.KeepFastForward.Name',
+			hint: 'AC5E.KeepFastForward.Hint',
+			type: new foundry.data.fields.SetField(
+				new foundry.data.fields.StringField({
+					choices: () => ({
+						cover: { label: 'AC5E.KeepFastForward.Cover' },
+						visibility: { label: 'AC5E.KeepFastForward.Visibility' },
+						dodge: { label: 'AC5E.KeepFastForward.Dodge' },
+						outOfRange: { label: 'AC5E.OutOfRange' },
+					}),
+				}),
+			),
+			scope: 'world',
+			config: true,
+			default: [],
+		});
 		game.settings.register(Constants.MODULE_ID, Settings.AUTOMATE_EXHAUSTION, {
 			name: 'AC5E.AutoExhaustionName',
 			hint: 'AC5E.AutoExhaustionHint',
@@ -439,6 +457,9 @@ export default class Settings {
 	}
 	get autoRangeChecks() {
 		return game.settings.get(Constants.MODULE_ID, Settings.AUTOMATE_RANGE_CHECKS);
+	}
+	get keepFastForward() {
+		return game.settings.get(Constants.MODULE_ID, Settings.KEEP_FAST_FORWARD);
 	}
 	get autoExhaustion() {
 		if (!this.dnd5eModernRules) return game.settings.get(Constants.MODULE_ID, Settings.AUTOMATE_EXHAUSTION);

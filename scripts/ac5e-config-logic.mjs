@@ -298,6 +298,7 @@ function getDodgeSaveVisibilityOptin(actor, options, hookType) {
 		optin: true, invertOptin: true, preselected: !canSee(dodger, source, 'hiding'), evaluation: true,
 		sourceActorId: actor.id,
 		changeKey: 'ac5e.synthetic.dodging.save',
+		fastForwardCategory: 'dodge',
 	};
 }
 

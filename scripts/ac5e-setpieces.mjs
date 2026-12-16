@@ -702,6 +702,7 @@ export function _ac5eChecks({ ac5eConfig, subjectToken, opponentToken, updatesOn
 							optin: true, invertOptin: true, preselected, forceOptin: false, evaluation: true,
 							sourceActorId: actor.id,
 							changeKey: 'ac5e.synthetic.dodging.attack',
+							fastForwardCategory: 'dodge',
 						});
 						addDefaultOptinSelection(ac5eConfig, id, preselected);
 						continue;
@@ -990,6 +991,7 @@ function addSyntheticVisibilityAttackOptins(ac5eConfig, subjectToken, opponentTo
 			sourceActorId: subjectToken.actor?.id ?? null,
 			sourceActorName: subjectToken.actor?.name ?? subjectToken.name ?? '',
 			changeKey: 'ac5e.synthetic.visibility.cannotSeeTarget',
+			fastForwardCategory: 'visibility',
 		});
 	}
 	if (targetCannotSeeSubject && !hidingAlreadyGrantsAttackAdvantage) {
@@ -1007,6 +1009,7 @@ function addSyntheticVisibilityAttackOptins(ac5eConfig, subjectToken, opponentTo
 			sourceActorId: subjectToken.actor?.id ?? null,
 			sourceActorName: subjectToken.actor?.name ?? subjectToken.name ?? '',
 			changeKey: 'ac5e.synthetic.visibility.targetCannotSeeAttacker',
+			fastForwardCategory: 'visibility',
 		});
 	}
 

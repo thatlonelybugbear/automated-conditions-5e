@@ -76,6 +76,7 @@ function addWavesCoverOptins(ac5eConfig) {
 			bonus: [],
 			values: [],
 			optin: true,
+			fastForwardCategory: 'cover',
 			scaling: { min: 0, max: 3, step: 1 },
 			scaleOptionLabels: COVER_LEVEL_LABELS,
 			scaleLabels: ['(0)', '(1/2)', '(3/4)', ac5eConfig.hookType === 'attack' ? '(\u221e)' : '(Total)'],

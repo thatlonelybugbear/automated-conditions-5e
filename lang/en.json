@@ -154,6 +154,13 @@
 	"AC5E.Raging": "Raging",
 	"AC5E.SubtleSpell": "Subtle Spell",
 	"AC5E.OutOfRange": "Out of range",
+	"AC5E.KeepFastForward": {
+		"Name": "Keep Fast Forward for automatic opt-ins",
+		"Hint": "Selected prompts use their defaults during Fast Forward and can still be changed whenever the roll dialog opens.",
+		"Cover": "Cover",
+		"Visibility": "Visibility",
+		"Dodge": "Dodge"
+	},
 	"AC5E.Item": "Item",
 	"AC5E.Feats": {
 		"CrossbowExpert": "Crossbow Expert",

@@ -337,28 +337,43 @@ export function refreshAttackAutoRangeState(ac5eConfig, config) {
 	const isTargetSelf = activity?.target?.affects?.type === 'self';
 	const targets = Array.isArray(options.targets) ? options.targets : [];
 	const singleTargetToken = getSingleTargetToken(targets) ?? (isTargetSelf ? sourceToken : targets.length ? undefined : game.user?.targets?.first());
-	if (!sourceToken || !singleTargetToken) return;
+	if (sourceToken && singleTargetToken) options.distance = _getDistance(sourceToken, singleTargetToken);
+	applyAttackRangeState({ ac5eConfig, activity, sourceToken, singleTargetToken, options: { ...options, targets }, config });
+	if (ac5eConfig?.tooltipObj?.attack) delete ac5eConfig.tooltipObj.attack;
+}
+
+export function applyAttackRangeState({ ac5eConfig, activity, sourceToken, singleTargetToken, options, config }) {
+	ac5eConfig.subject.rangeNotes = [];
 	const failLabel = _localize('AC5E.OutOfRange');
 	const nearbyLabel = _localize('AC5E.NearbyFoe');
 	const longLabel = _localize('RangeLong');
-	ac5eConfig.subject.fail = (ac5eConfig.subject.fail ?? []).filter((entry) => {
-		if (entry === failLabel) return false;
-		if (!entry || typeof entry !== 'object') return true;
-		const label = String(entry.label ?? entry.name ?? entry.id ?? '').trim();
-		return label !== failLabel;
-	});
-	ac5eConfig.subject.disadvantage = (ac5eConfig.subject.disadvantage ?? []).filter((v) => v !== nearbyLabel && v !== longLabel);
-	ac5eConfig.subject.rangeNotes = [];
-	const mergedOptions = { ...options, targets, ac5eConfig };
-	mergedOptions.distance = _getDistance(sourceToken, singleTargetToken);
-	const { nearbyFoe, inRange, range, longDisadvantage, outOfRangeFail, rangeNotes = [] } = autoRanged(activity, sourceToken, singleTargetToken, mergedOptions);
-	ac5eConfig.options ??= {};
-	ac5eConfig.options.distance = mergedOptions.distance;
+	ac5eConfig.subject.fail = (ac5eConfig.subject.fail ?? []).filter((entry) => entry !== failLabel && entry?.changeKey !== 'ac5e.synthetic.outOfRange');
+	ac5eConfig.subject.disadvantage = (ac5eConfig.subject.disadvantage ?? []).filter((entry) => entry !== nearbyLabel && entry !== longLabel);
+	if (!sourceToken || !singleTargetToken) return;
+	const { nearbyFoe, inRange, range, longDisadvantage, outOfRangeFail, rangeNotes = [] } = autoRanged(activity, sourceToken, singleTargetToken, { ...options, ac5eConfig });
 	if (nearbyFoe) ac5eConfig.subject.disadvantage.push(nearbyLabel);
 	ac5eConfig.subject.rangeNotes.push(...rangeNotes);
-	if (outOfRangeFail && !config?.workflow?.AoO && !inRange) ac5eConfig.subject.fail.push(failLabel);
-	if (range === 'long' && longDisadvantage) ac5eConfig.subject.disadvantage.push(longLabel);
-	if (ac5eConfig?.tooltipObj?.attack) delete ac5eConfig.tooltipObj.attack;
+	if (outOfRangeFail && !config?.workflow?.AoO && !inRange) {
+		const id = `ac5e:out-of-range:${sourceToken.id}:${singleTargetToken.id}`;
+		ac5eConfig.subject.fail.push({
+			id,
+			name: failLabel,
+			hook: 'attack',
+			mode: 'fail',
+			actorType: 'subject',
+			target: 'subject',
+			optin: true,
+			preselected: true,
+			evaluation: true,
+			changeKey: 'ac5e.synthetic.outOfRange',
+			fastForwardCategory: 'outOfRange',
+		});
+		ac5eConfig.optinSelected ??= {};
+		ac5eConfig.optinSelected[id] ??= true;
+	}
+	if (range === 'long' && longDisadvantage) {
+		ac5eConfig.subject.disadvantage.push(longLabel);
+	}
 }
 
 function refreshDialogAttackState(dialog, ac5eConfig, nextSelections = {}, deps) {

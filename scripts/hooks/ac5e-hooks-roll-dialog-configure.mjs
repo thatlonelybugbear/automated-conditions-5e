@@ -1,6 +1,9 @@
 import { _activeModule } from '../ac5e-helpers.mjs';
+import Settings from '../ac5e-settings.mjs';
 import { getDamageBonusEntries, getDamageNonBonusOptinEntries } from './ac5e-hooks-dialog-damage-state.mjs';
 import { getAllOptinEntriesForHook, getRollNonBonusOptinEntries } from './ac5e-hooks-roll-selections.mjs';
+
+const settings = new Settings();
 
 function getSelectedDamageTypes(ac5eConfig, config) {
 	const selectedFromConfig = Array.isArray(ac5eConfig?.options?.selectedDamageTypes) ? ac5eConfig.options.selectedDamageTypes.filter(Boolean) : [];
@@ -88,7 +91,12 @@ function valueHasMultipleInlineDamageTypes(value) {
 }
 
 export function forceDialogConfigureForOptins(ac5eConfig, config, dialog, hookType = ac5eConfig?.hookType, message = undefined) {
-	if (hookType !== 'hitDie' && !_isFastForwardingModuleActive()) return false;
+	const forceForAuthoredOptins = hookType === 'hitDie' || _isFastForwardingModuleActive();
+	const { skipDialogNormal, skipDialogAdvantage, skipDialogDisadvantage } = ac5eConfig?.preAC5eConfig ?? {};
+	const skipWithKeypress = skipDialogNormal || skipDialogAdvantage || skipDialogDisadvantage;
+	const forceForAutomaticOptins = ['attack', 'save'].includes(hookType)
+		&& (forceForAuthoredOptins || skipWithKeypress || dialog?.configure === false || config?.dialog?.configure === false);
+	if (!forceForAuthoredOptins && !forceForAutomaticOptins) return false;
 	const hasDialogObject = dialog && typeof dialog === 'object';
 	const hasConfigDialogObject = config?.dialog && typeof config.dialog === 'object';
 	if (!hasDialogObject && !hasConfigDialogObject) return false;
@@ -98,9 +106,15 @@ export function forceDialogConfigureForOptins(ac5eConfig, config, dialog, hookTy
 		currentDialogConfigure !== true
 		|| currentConfigDialogConfigure !== true;
 	if (!shouldForceConfigure) return false;
-	const relevantEntries = getRelevantOptinEntriesForDialogConfigure(ac5eConfig, config, hookType);
+	const keepFastForward = settings.keepFastForward;
+	const explicitKeypressMode = skipDialogNormal && (skipDialogAdvantage || skipDialogDisadvantage);
+	const relevantEntries = getRelevantOptinEntriesForDialogConfigure(ac5eConfig, config, hookType).filter(({ fastForwardCategory }) => {
+		if (!fastForwardCategory) return forceForAuthoredOptins;
+		if (!forceForAutomaticOptins || keepFastForward.has(fastForwardCategory)) return false;
+		return !explicitKeypressMode || (fastForwardCategory !== 'visibility' && fastForwardCategory !== 'dodge');
+	});
 	// This also deals with multiple damage types that need a dialog selection.
-	const hasMultiTypeDamage = hasMultiTypeDamageRoll(config, hookType) || hasMultiTypeDamageBonus(ac5eConfig, config, hookType);
+	const hasMultiTypeDamage = forceForAuthoredOptins && (hasMultiTypeDamageRoll(config, hookType) || hasMultiTypeDamageBonus(ac5eConfig, config, hookType));
 	if (globalThis.ac5e?.debug?.abilityOverrideTrace) {
 		console.warn('AC5E TRACE dialogConfigure.forceForOptins.check', {
 			hookType,
