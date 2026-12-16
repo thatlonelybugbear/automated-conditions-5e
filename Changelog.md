@@ -1,8 +1,12 @@
-## 14.612.4.1
+## 14.612.5
 
+- Exposed `ac5e.getDistanceMeasurement()` and added `checkRanged(..., { strict: true })` for integrations that need to check an activity's range independently of automation settings.
+- Distance checks now accept Actor UUIDs and resolve the actor's token in the scene of an explicitly supplied token.
 - Fixed range checks for weapons with both melee and ranged attack modes. Melee reach and ranged penalties now follow the selected attack mode and their respective settings.
 - Fixed native attack ranges on gridded scenes with blank Units. A 5-foot or equivalent metric reach counts as one space.
 - Corrected automatic Sharpshooter eligibility under the 2024 rules. The explicit `sharpShooter` flag can still override eligibility.
+- Added a preselected **Out of range** checkbox when an attack would automatically fail. Unchecking it allows that attack.
+- Added **Keep Fast Forward for automatic opt-ins**. Choose whether Cover, Visibility, Dodge, or Out of Range can reopen a skipped roll dialog. A forced advantage or disadvantage shortcut skips Visibility and Dodge prompts.
 
 ## 14.612.4
 

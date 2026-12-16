@@ -23,12 +23,25 @@ button.dataset.tooltip = tooltip || rerollLabel;
 ```js
 ac5e.checkArmor(actor)
 ac5e.checkCreatureType(actor, dataType = "race")
-ac5e.checkDistance(tokenA, tokenB, gridSpaces = false, wallsBlock = true, includeElevation = true)
+ac5e.checkDistance(tokenA, tokenB, includeUnits = false, overrideMidi = true, checkCollision = false, includeHeight = true)
+ac5e.getDistanceMeasurement(tokenA, tokenB, options = {})
 ac5e.checkNearby(tokenId, disposition, distance, options = {})
 ac5e.checkRanged(activity, sourceToken, targetToken, options = {})
 ac5e.checkVisibility(sourceToken, targetToken)
 ac5e.getLightLevel(token, options = {})
 ```
+
+`ac5e.getDistanceMeasurement()` returns `{ status, distance }` with a status of `measured`, `blocked`, or `unavailable`. Distance is in scene units and is `null` when it cannot be measured. The options are `includeHeight` (default `true`), `checkCollision` (default `false`, or a Foundry collision type such as `'sight'`), and `applyRangeRules` (default `true`). Set `applyRangeRules: false` to measure without AC5E's melee distance allowances.
+
+Both distance helpers measure between two tokens. The inputs determine which tokens they use.
+
+- A Token document, Token UUID, or token ID selects that token. Bare token IDs are looked up in the current scene.
+- A synthetic Actor document or UUID selects the unlinked token that owns that actor.
+- A world Actor document or UUID selects one of that actor's tokens in the other token's scene. If both inputs are world Actors, each resolves through its active tokens in the current scene. AC5E prefers a rendered token when several match.
+
+Pass Token UUIDs when you need to control exactly which instances are measured. If the inputs cannot resolve to two tokens in the same scene, `checkDistance()` returns `Infinity` and `getDistanceMeasurement()` returns `{ status: 'unavailable', distance: null }`.
+
+`ac5e.checkRanged(activity, sourceToken, targetToken, { strict: true })` checks the activity's numeric range or melee reach independently of range automation settings, feats, and AC5E range flags. It converts recognized D&D5e distance units and returns `{ status, inRange, range, distance }`. A measured result has a range of `'normal'` for melee reach, `'short'`, `'long'`, or `false` when out of range. An activity without a measurable range returns `status: 'unavailable'`. For activities that require sight, call `ac5e.checkVisibility()` separately.
 
 `ac5e.checkNearby(token, disposition, distance, options)` supports in the options object:
 ```js
