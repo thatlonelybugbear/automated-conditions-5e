@@ -388,19 +388,6 @@ export function canSee(source, target, status) {
 		if (_canSeeDebugEnabled()) console.warn('AC5e: No valid vision source for canSee check', { source: source?.id, target: target?.id });
 		return false;
 	}
-	const { tests, level } = _createVisibilityTests(target, visionSource);
-	const config = { tests, object: target, level };
-	let wavesVisibility;
-	try {
-		wavesVisibility = game.modules.get('waves')?.api?.measureVisibility?.(source, target, {
-			type: 'sight',
-			includeSurfaces: true,
-			ignoreHidden: false,
-			showTestSamples: false,
-		});
-	} catch (error) {
-		if (_canSeeDebugEnabled()) console.warn('AC5e: WAVES visibility check failed', { source: source?.id, target: target?.id, error });
-	}
 	const availableModeIds = new Set(tokenDetectionModes.map((mode) => mode?.id).filter(Boolean));
 	let validModes = ['basicSight', 'lightPerception', 'blindsight', 'seeAll', 'seeInvisibility'];
 
@@ -414,6 +401,19 @@ export function canSee(source, target, status) {
 	else if (status === 'invisible' || targetInvisible) validModes = ['blindsight', 'seeAll', 'seeInvisibility'];
 	validModes = new Set(availableModeIds.size ? validModes.filter((mode) => availableModeIds.has(mode)) : validModes);
 	try {
+		const { tests, level } = _createVisibilityTests(target);
+		const config = { tests, object: target, level };
+		let wavesVisibility;
+		try {
+			wavesVisibility = game.modules.get('waves')?.api?.measureVisibility?.(source, target, {
+				type: 'sight',
+				includeSurfaces: true,
+				ignoreHidden: false,
+				showTestSamples: false,
+			});
+		} catch (error) {
+			if (_canSeeDebugEnabled()) console.warn('AC5e: WAVES visibility check failed', { source: source?.id, target: target?.id, error });
+		}
 		for (const detectionMode of tokenDetectionModes) {
 			if (!detectionMode?.enabled || (!detectionMode?.range && detectionMode?.range !== 0)) continue;
 			if (!validModes.has(detectionMode.id)) continue;
@@ -429,7 +429,7 @@ export function canSee(source, target, status) {
 				status,
 				validModes: Array.from(validModes),
 				result: matchedModes,
-				tests: tests.map((test) => ({ x: test.point.x, y: test.point.y, elevation: test.elevation })),
+				tests: tests.map((test) => ({ x: test.point.x, y: test.point.y, elevation: test.point.elevation })),
 				temporaryVision,
 				sourceId: source.sourceId,
 			});
@@ -456,81 +456,37 @@ function _resolveVisibilityToken(token) {
 	return getTokenPlaceable(token);
 }
 
-function _createVisibilityTests(target, visionSource) {
-	const targetPoint = target.center;
-	const t = Math.min(target.w ?? 0, target.h ?? 0) / 4;
-	const t2 = Math.max(0, Math.min(target.w ?? 0, target.h ?? 0) / 2 - 2);
-	const offsets = t > 0
-		? [[0, 0], [-t, -t], [-t, t], [t, t], [t, -t], [-t, 0], [t, 0], [0, -t], [0, t], [-t2, -t2], [-t2, t2], [t2, t2], [t2, -t2], [-t2, 0], [t2, 0], [0, -t2], [0, t2]]
-		: [[0, 0]];
-	const elevation = target.document?.elevation ?? target.elevation ?? 0;
-	const tokenInstance = foundry.canvas.placeables.Token;
-	const level = target instanceof tokenInstance ? canvas.scene?.levels?.get(target.document?.level) ?? canvas.level : canvas.level;
-	const tests = offsets.map(([dx, dy]) => {
-		const test = {
-			point:  { x: targetPoint.x + dx, y: targetPoint.y + dy, elevation },
-			level,
-			los: new Map(),
-		};
-		return Object.defineProperty(test, 'elevation', {
-			get() {
-				return this.point.elevation;
-			},
-			set(value) {
-				this.point.elevation = value;
-			},
-		});
-	});
-	if (visionSource) _populateVisibilityLOS(tests, visionSource);
+function _createVisibilityTests(target) {
+	const document = target.document;
+	const level = canvas.scene?.levels?.get(document.level) ?? canvas.level;
+	const points = document.getVisibilityTestPoints();
+	const tests = points.map((point) => ({ point, level, los: new Map() }));
 	return { tests, level };
 }
 
-function _populateVisibilityLOS(tests, visionSource) {
-	const sightBackend = CONFIG.Canvas?.polygonBackends?.sight;
-	if (!visionSource || !sightBackend?.testCollision) return;
-	const origin = { x: visionSource.x, y: visionSource.y };
-	for (const test of tests) {
-		const collision = sightBackend.testCollision(origin, test.point, {
-			type: 'sight',
-			mode: 'any',
-			source: visionSource,
-			useThreshold: true,
-			priority: visionSource.priority,
-		});
-		test.los.set(visionSource, !collision);
-	}
-}
-
 function _getVisionSourceForCanSee(token) {
-	const effectiveDetectionModes = _getEffectiveVisibilityDetectionModes(token);
-	if (token?.vision?.los) return { visionSource: token.vision, temporaryVision: false, detectionModes: effectiveDetectionModes };
-	const visionRanges = _getVisibilityRanges(token, effectiveDetectionModes);
-	const sourceId = `${token?.sourceId ?? token?.id ?? 'ac5e-vision'}-ac5e-cansee`;
+	const detectionModes = _getEffectiveVisibilityDetectionModes(token);
+	if (token.hasSight && token.vision?.los) return { visionSource: token.vision, temporaryVision: false, detectionModes };
+
+	const data = token._getVisionSourceData();
+	const basicSight = detectionModes.find((mode) => mode.id === 'basicSight');
+	const lightPerception = detectionModes.find((mode) => mode.id === 'lightPerception');
+	const sourceId = `${token.sourceId ?? token.id}-ac5e-cansee`;
 	const visionSource = new CONFIG.Canvas.visionSourceClass({ sourceId, object: token });
-	visionSource.initialize({
-		x: token.center.x,
-		y: token.center.y,
-		elevation: token.document?.elevation ?? token.elevation ?? 0,
-		radius: Math.clamp(visionRanges.visionRadius, 0, canvas?.dimensions?.maxR ?? 0),
-		lightRadius: visionRanges.lightPerceptionRadius,
-		externalRadius: token.externalRadius,
-		angle: token.document?.sight?.angle ?? 360,
-		contrast: token.document?.sight?.contrast ?? 0,
-		saturation: token.document?.sight?.saturation ?? 0,
-		brightness: token.document?.sight?.brightness ?? 0,
-		attenuation: token.document?.sight?.attenuation ?? 0,
-		rotation: token.document?.rotation ?? token.rotation ?? 0,
-		visionMode: token.document?.sight?.visionMode,
-		color: token.document?.sight?.color?.toNearest?.() ?? token.document?.sight?.color,
-		blinded: token.document?.hasStatusEffect?.(CONFIG.specialStatusEffects.BLIND) ?? token.actor?.statuses?.has('blinded') ?? false,
-		disabled: false,
-	});
-	if (!visionSource.los) {
-		visionSource.shape = visionSource._createRestrictedPolygon();
-		visionSource.los = visionSource.shape;
+	try {
+		Object.assign(visionSource.blinded, token._getVisionBlindedStates());
+		visionSource.initialize({
+			...data,
+			radius: basicSight?.enabled ? Math.max(data.radius, token.getLightRadius(basicSight.range)) : data.radius,
+			lightRadius: lightPerception?.enabled ? token.getLightRadius(lightPerception.range ?? Infinity) : 0,
+			preview: false,
+			disabled: false,
+		});
+		return { visionSource, temporaryVision: true, detectionModes };
+	} catch (error) {
+		_destroyTemporaryVisionSource(visionSource, true);
+		throw error;
 	}
-	if (visionSource.visionMode) visionSource.visionMode.animated = false;
-	return { visionSource, temporaryVision: true, detectionModes: effectiveDetectionModes };
 }
 
 function _getEffectiveVisibilityDetectionModes(token) {
@@ -562,6 +518,11 @@ function _getEffectiveVisibilityDetectionModes(token) {
 		});
 	}
 
+	if (!token.hasSight) {
+		if (!mergedModes.has('basicSight')) mergedModes.set('basicSight', { id: 'basicSight', enabled: true, range: token.document.sight.range });
+		if (!mergedModes.has('lightPerception')) mergedModes.set('lightPerception', { id: 'lightPerception', enabled: true, range: Infinity });
+	}
+
 	return Array.from(mergedModes.values());
 }
 
@@ -582,27 +543,6 @@ function _getActorSenseRanges(actor) {
 		tremorsense: readRange('tremorsense'),
 		truesight: readRange('truesight'),
 		seeInvisibility: readRange('seeInvisibility', 'seeinvisibility'),
-	};
-}
-
-function _getVisibilityRanges(token, detectionModes) {
-	const actorSenseRanges = _getActorSenseRanges(token?.actor);
-	const modeRanges = new Map(detectionModes.map((mode) => [mode?.id, Number(mode?.range) || 0]));
-	const visionCandidates = [
-		token?.sightRange ?? 0,
-		modeRanges.get('basicSight') ?? 0,
-		modeRanges.get('seeAll') ?? 0,
-		actorSenseRanges.darkvision ?? 0,
-		actorSenseRanges.truesight ?? 0,
-	];
-	const lightPerceptionCandidates = [
-		token?.lightPerceptionRange ?? 0,
-		modeRanges.get('lightPerception') ?? 0,
-	];
-
-	return {
-		visionRadius: Math.max(...visionCandidates),
-		lightPerceptionRadius: Math.max(...lightPerceptionCandidates),
 	};
 }
 
