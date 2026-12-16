@@ -398,6 +398,7 @@ export function canSee(source, target, status) {
 	const crossPlanarEthereal = (status === 'ethereal' || sourceEthereal || targetEthereal) && !(sourceEthereal && targetEthereal);
 	if (status === 'blinded' || sourceBlinded) validModes = ['blindsight'];
 	else if (crossPlanarEthereal) validModes = ['seeAll'];
+	else if (status === 'hiding') validModes = ['blindsight', 'seeAll'];
 	else if (status === 'invisible' || targetInvisible) validModes = ['blindsight', 'seeAll', 'seeInvisibility'];
 	validModes = new Set(availableModeIds.size ? validModes.filter((mode) => availableModeIds.has(mode)) : validModes);
 	try {

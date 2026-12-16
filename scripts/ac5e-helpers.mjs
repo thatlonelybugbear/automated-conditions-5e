@@ -1533,6 +1533,7 @@ export function _filterOptinEntries(entries = [], optinSelected = {}) {
 	return (entries ?? []).filter((entry) => {
 		if (!entry || typeof entry !== 'object') return true;
 		if (!entry.optin) return true;
+		if (entry.invertOptin) return Object.hasOwn(optinSelected, entry.id) ? !selected.has(entry.id) : !entry.preselected;
 		return selected.has(entry.id) || (entry.optinId && selected.has(entry.optinId));
 	});
 }

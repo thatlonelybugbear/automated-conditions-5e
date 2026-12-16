@@ -289,13 +289,14 @@ function getDodgeSaveVisibilityOptin(actor, options, hookType) {
 	const dodger = getTokenPlaceable(getTokenDocument(options.sourceTokenUuid));
 	const source = getTokenPlaceable(getTokenDocument(options.targetTokenUuid));
 	if (!dodger || !source || dodger === source) return null;
+	if (!settings.additionalAutomations.has('hiding') || !source.actor?.statuses.has('hiding')) return null;
 	const name = _i18nConditions('Dodging');
 	return {
-		id: `ac5e:visibility:${dodger.id}:${source.id}:dodger-can-see-save-source`,
-		name, label: _localize('AC5E.DodgerCanSeeSaveSource'), tooltipLabel: name,
+		id: `ac5e:visibility:${dodger.id}:${source.id}:save-source-hidden-from-dodger`,
+		name, label: _localize('AC5E.SaveSourceHiddenFromDodger'), tooltipLabel: name,
 		hook: 'save', mode: 'advantage', actorType: 'subject', target: 'subject',
-		optin: true, preselected: canSee(dodger, source), evaluation: true,
-		sourceActorId: actor.id, sourceActorName: actor.name,
+		optin: true, invertOptin: true, preselected: !canSee(dodger, source, 'hiding'), evaluation: true,
+		sourceActorId: actor.id,
 		changeKey: 'ac5e.synthetic.dodging.save',
 	};
 }

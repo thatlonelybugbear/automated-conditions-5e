@@ -689,13 +689,18 @@ export function _ac5eChecks({ ac5eConfig, subjectToken, opponentToken, updatesOn
 				const effectName = withStatusOverrideLabel(tables?.[status]?.name, statusOutcome?.overrideName);
 				if (effectName) {
 					if (status === 'dodging' && options.hook === 'attack' && type === 'opponent' && test === 'disadvantage' && context.subjectToken && context.opponentToken) {
-						const id = `ac5e:visibility:${context.subjectToken.id}:${context.opponentToken.id}:dodger-can-see-attacker`;
-						const preselected = canSee(context.opponentToken, context.subjectToken);
+						const attackerIsHiding = settings.additionalAutomations.has('hiding') && context.subject?.statuses.has('hiding');
+						if (!attackerIsHiding) {
+							if (canSee(context.opponentToken, context.subjectToken)) ac5eConfig.opponent.disadvantage.push(effectName);
+							continue;
+						}
+						const id = `ac5e:visibility:${context.subjectToken.id}:${context.opponentToken.id}:attacker-hidden-from-dodger`;
+						const preselected = !canSee(context.opponentToken, context.subjectToken, 'hiding');
 						ac5eConfig.opponent.disadvantage.push({
-							id, name: effectName, label: _localize('AC5E.DodgerCanSeeAttacker'), tooltipLabel: effectName,
+							id, name: effectName, label: _localize('AC5E.AttackerHiddenFromDodger'), tooltipLabel: effectName,
 							hook: 'attack', mode: 'disadvantage', actorType: 'opponent', target: 'opponent',
-							optin: true, preselected, forceOptin: false, evaluation: true,
-							sourceActorId: actor.id, sourceActorName: actor.name,
+							optin: true, invertOptin: true, preselected, forceOptin: false, evaluation: true,
+							sourceActorId: actor.id,
 							changeKey: 'ac5e.synthetic.dodging.attack',
 						});
 						addDefaultOptinSelection(ac5eConfig, id, preselected);
