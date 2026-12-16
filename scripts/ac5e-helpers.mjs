@@ -2,7 +2,7 @@ import { conditionExpressionRestriction } from './ac5e-condition-authoring.mjs';
 import Constants from './ac5e-constants.mjs';
 import { getActorTokenDocument, getTokenDocument, getTokenPlaceable } from './helpers/ac5e-helpers-token.mjs';
 import { getActivityBaseType } from './helpers/ac5e-helpers-activity.mjs';
-import { debugBenchmarkPerimeterGridSpaceCenters, getCachedDistanceCore, getPerimeterCenters } from './helpers/ac5e-helpers-distance.mjs';
+import { debugBenchmarkPerimeterGridSpaceCenters, getCachedDistanceCore, getPerimeterCenters, resolveDistanceDocuments } from './helpers/ac5e-helpers-distance.mjs';
 import { evaluateCondition, prepareRollFormula } from './ac5e-parser.mjs';
 import Settings from './ac5e-settings.mjs';
 import { _addToAllowsAnySelectedType, _parseAddToSpec, _resolveAddToSpec, _stringifyAddToSpec } from './ac5e-addTo.mjs';
@@ -908,22 +908,7 @@ export function _resolveUseMessageContext({ message = null, messageId = null, or
 
 export function _getDistance(tokenA, tokenB, includeUnits = false, overrideMidi = true, checkCollision = false, includeHeight = true) {
 	if (_activeModule('midi-qol') && !overrideMidi) {
-		let resolvedTokenA = tokenA;
-		let resolvedTokenB = tokenB;
-		if (typeof resolvedTokenA === 'string') {
-			if (resolvedTokenA.includes('.')) resolvedTokenA = getTokenPlaceable(_safeFromUuidSync(resolvedTokenA));
-			else resolvedTokenA = canvas.tokens.get(resolvedTokenA);
-		}
-		if (typeof resolvedTokenB === 'string') {
-			if (resolvedTokenB.includes('.')) resolvedTokenB = getTokenPlaceable(_safeFromUuidSync(resolvedTokenB));
-			else resolvedTokenB = canvas.tokens.get(resolvedTokenB);
-		}
-		if (resolvedTokenA instanceof TokenDocument) resolvedTokenA = getTokenPlaceable(resolvedTokenA);
-		if (resolvedTokenB instanceof TokenDocument) resolvedTokenB = getTokenPlaceable(resolvedTokenB);
-		if (_isActorDocument(resolvedTokenA)) resolvedTokenA = resolvedTokenA.getActiveTokens()[0] ?? null;
-		if (_isActorDocument(resolvedTokenB)) resolvedTokenB = resolvedTokenB.getActiveTokens()[0] ?? null;
-		resolvedTokenA = getTokenPlaceable(resolvedTokenA);
-		resolvedTokenB = getTokenPlaceable(resolvedTokenB);
+		const [resolvedTokenA, resolvedTokenB] = resolveDistanceDocuments(tokenA, tokenB).map(getTokenPlaceable);
 		if (!resolvedTokenA || !resolvedTokenB) return _getCachedDistance(tokenA, tokenB, includeUnits, checkCollision, includeHeight);
 		const result = MidiQOL.computeDistance(resolvedTokenA, resolvedTokenB);
 		const units = canvas?.grid?.units ?? '';

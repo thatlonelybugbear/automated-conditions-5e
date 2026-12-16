@@ -26,6 +26,7 @@ import { _createEvaluationSandbox, _raceOrType } from './ac5e-runtimeLogic.mjs';
 import { _setContextKeywordsSetting, _setUsageRulesSetting } from './ac5e-queries.mjs';
 import { _importStatusEffectOverrideDefinitions, clearStatusEffectOverrides, inspectCadenceFlags, listStatusEffectOverrides, registerStatusEffectOverride, removeStatusEffectOverride, resetCadenceFlags } from './ac5e-setpieces.mjs';
 import { autoRanged, canSee, checkNearby, checkRanged } from './ac5e-systemRules.mjs';
+import { getDistanceMeasurement } from './helpers/ac5e-helpers-distance.mjs';
 import Constants from './ac5e-constants.mjs';
 import Settings from './ac5e-settings.mjs';
 
@@ -1756,6 +1757,7 @@ export function createAc5eGlobalSpace({ hooksRegistered = {}, buildId = null } =
 	ac5e.checkArmor = _autoArmor;
 	ac5e.checkCreatureType = _raceOrType;
 	ac5e.checkDistance = _getDistance;
+	ac5e.getDistanceMeasurement = getDistanceMeasurement;
 	ac5e.checkNearby = checkNearby;
 	ac5e.checkRanged = checkRanged;
 	ac5e.checkVisibility = canSee;

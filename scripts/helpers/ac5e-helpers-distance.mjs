@@ -7,9 +7,9 @@ const settings = new Settings();
 const DISTANCE_PERIMETER_CACHE_LIMIT = 500;
 const distancePerimeterCache = new Map();
 
-export function getPerimeterDistanceCore(tokenA, tokenB, includeUnits = false, checkCollision = false, includeHeight = true) {
+export function getPerimeterDistanceCore(tokenA, tokenB, includeUnits = false, checkCollision = false, includeHeight = true, applyRangeRules = true) {
 	let totalDistance = Infinity;
-	const meleeDiagonals = settings.autoRangeChecks.has('meleeDiagonals');
+	const meleeDiagonals = applyRangeRules && settings.autoRangeChecks.has('meleeDiagonals');
 	let adjacent2D;
 
 	const pair = resolveDistancePair(tokenA, tokenB, checkCollision);
@@ -61,7 +61,7 @@ export function getPerimeterDistanceCore(tokenA, tokenB, includeUnits = false, c
 					if (_testDistanceCollision(pointA, pointB, tokenA.document, checkCollision)) continue;
 					const { distance: distance2D, diagonals: pathDiagonals, spaces: pathSpaces } = grid.measurePath([pointA, pointB]);
 					if (distance2D < totalDistance) {
-						const leeway = settings.autoRangeChecks.has('meleeOoR') ? gridDistance * 2 : false;
+						const leeway = applyRangeRules && settings.autoRangeChecks.has('meleeOoR') ? gridDistance * 2 : false;
 						totalDistance = leeway && distance2D <= leeway ? gridDistance : distance2D;
 						diagonals = pathDiagonals;
 						spaces = pathSpaces;
@@ -101,23 +101,22 @@ export function getPerimeterDistanceCore(tokenA, tokenB, includeUnits = false, c
 	return roundDistance(totalDistance);
 }
 
-export function getCachedDistanceCore(tokenA, tokenB, includeUnits = false, checkCollision = false, includeHeight = true) {
-	const documentA = resolveDistanceDocument(tokenA);
-	const documentB = resolveDistanceDocument(tokenB);
+export function getCachedDistanceCore(tokenA, tokenB, includeUnits = false, checkCollision = false, includeHeight = true, applyRangeRules = true) {
+	const [documentA, documentB] = resolveDistanceDocuments(tokenA, tokenB);
 	if (!documentA || !documentB || documentA.parent !== documentB.parent) return Infinity;
 	if (checkCollision && !CONFIG.Canvas?.polygonBackends?.[checkCollision]?.testCollision) return Infinity;
 	if (checkCollision && documentA.level !== documentB.level) return Infinity;
-	if (!getTokenPlaceable(documentA) || !getTokenPlaceable(documentB)) return getPerimeterDistanceCore(documentA, documentB, includeUnits, checkCollision, includeHeight);
-	const result = getCachedPerimeterDistanceData(tokenA, tokenB, { checkCollision, includeHeight });
+	if (!getTokenPlaceable(documentA) || !getTokenPlaceable(documentB)) return getPerimeterDistanceCore(documentA, documentB, includeUnits, checkCollision, includeHeight, applyRangeRules);
+	const result = getCachedPerimeterDistanceData(documentA, documentB, { checkCollision, includeHeight, applyRangeRules });
 	if (!result) return Infinity;
 	if (includeUnits) return `${result.distance}${canvas?.grid?.units ?? ''}`;
 	return result.distance;
 }
 
-export function getDistanceMeasurement(tokenA, tokenB, { checkCollision = false, includeHeight = true } = {}) {
+export function getDistanceMeasurement(tokenA, tokenB, { checkCollision = false, includeHeight = true, applyRangeRules = true } = {}) {
 	const pair = resolveDistancePair(tokenA, tokenB, checkCollision);
 	if (!pair || !(pair.grid.isGridless || pair.grid.isSquare || pair.grid.isHexagonal)) return { status: 'unavailable', distance: null };
-	const distance = getCachedDistanceCore(tokenA, tokenB, false, checkCollision, includeHeight);
+	const distance = getCachedDistanceCore(pair.tokenA.document, pair.tokenB.document, false, checkCollision, includeHeight, applyRangeRules);
 	if (Number.isFinite(distance)) return { status: 'measured', distance };
 	const hasPerimeters = getPerimeterCenters(pair.tokenA, pair.grid).length && getPerimeterCenters(pair.tokenB, pair.grid).length;
 	return { status: checkCollision && hasPerimeters ? 'blocked' : 'unavailable', distance: null };
@@ -160,25 +159,34 @@ function _testDistanceCollision(pointA, pointB, source, checkCollision) {
 }
 
 function resolveDistanceToken(token) {
-	const tokenInstance = foundry.canvas.placeables.Token;
-	if (typeof token === 'string') {
-		if (token.includes('.')) token = getTokenPlaceable(token);
-		else token = canvas.tokens.get(token);
-	}
-	if (token instanceof TokenDocument) token = getTokenPlaceable(token);
-	if (token instanceof Actor) token = token.getActiveTokens()[0] ?? null;
-	return token instanceof tokenInstance ? getTokenPlaceable(token) : null;
+	return getTokenPlaceable(resolveDistanceDocument(resolveDistanceReference(token)));
 }
 
-function resolveDistanceDocument(token) {
-	if (typeof token === 'string' && !token.includes('.')) token = globalThis.canvas?.tokens?.get(token);
-	if (token?.documentName === 'Actor') return getActorTokenDocument(token);
-	return getTokenDocument(token);
+function resolveDistanceReference(value) {
+	if (typeof value !== 'string') return value;
+	if (value.includes('.')) return _safeFromUuidSync(value);
+	return globalThis.canvas?.scene?.tokens?.get(value) ?? globalThis.canvas?.tokens?.get(value);
+}
+
+function resolveDistanceDocument(reference, scene) {
+	if (reference?.documentName !== 'Actor') return getTokenDocument(reference);
+	if (!scene) return getActorTokenDocument(reference);
+	const exactToken = getTokenDocument(reference.token);
+	if (exactToken) return exactToken.parent === scene ? exactToken : null;
+	const tokens = reference.getDependentTokens({ scenes: scene, concreteOnly: true });
+	return tokens.find((token) => getTokenPlaceable(token)) ?? tokens[0] ?? null;
+}
+
+export function resolveDistanceDocuments(source, target) {
+	const references = [resolveDistanceReference(source), resolveDistanceReference(target)];
+	const scene = references
+		.map((reference) => getTokenDocument(reference) ?? getTokenDocument(reference?.token))
+		.find(Boolean)?.parent;
+	return references.map((reference) => resolveDistanceDocument(reference, scene));
 }
 
 function resolveDistancePair(tokenA, tokenB, checkCollision) {
-	const documentA = resolveDistanceDocument(tokenA);
-	const documentB = resolveDistanceDocument(tokenB);
+	const [documentA, documentB] = resolveDistanceDocuments(tokenA, tokenB);
 	const scene = documentA?.parent;
 	if (!scene || scene !== documentB?.parent || !scene.grid) return null;
 	const placeableA = getTokenPlaceable(documentA);
@@ -366,7 +374,7 @@ function getCachedPerimeterCenters(token) {
 	return points;
 }
 
-function getCachedPerimeterDistanceData(tokenA, tokenB, { checkCollision = false, includeHeight = true } = {}) {
+function getCachedPerimeterDistanceData(tokenA, tokenB, { checkCollision = false, includeHeight = true, applyRangeRules = true } = {}) {
 	tokenA = resolveDistanceToken(tokenA);
 	tokenB = resolveDistanceToken(tokenB);
 	if (!tokenA || !tokenB) return null;
@@ -375,7 +383,7 @@ function getCachedPerimeterDistanceData(tokenA, tokenB, { checkCollision = false
 	let spaces = 0;
 	let adjacent2D;
 	let bestPair = null;
-	const meleeDiagonals = settings.autoRangeChecks.has('meleeDiagonals');
+	const meleeDiagonals = applyRangeRules && settings.autoRangeChecks.has('meleeDiagonals');
 	const { grid } = canvas || {};
 	if (foundry.utils.isEmpty(grid)) return null;
 	const { distance: gridDistance, isGridless, isHexagonal, isSquare } = grid;
@@ -418,7 +426,7 @@ function getCachedPerimeterDistanceData(tokenA, tokenB, { checkCollision = false
 					if (_testDistanceCollision(pointA, pointB, tokenA.document, checkCollision)) continue;
 					const { distance: distance2D, diagonals: pathDiagonals, spaces: pathSpaces } = grid.measurePath([pointA, pointB]);
 					if (distance2D < totalDistance) {
-						const leeway = settings.autoRangeChecks.has('meleeOoR') ? gridDistance * 2 : false;
+						const leeway = applyRangeRules && settings.autoRangeChecks.has('meleeOoR') ? gridDistance * 2 : false;
 						totalDistance = leeway && distance2D <= leeway ? gridDistance : distance2D;
 						diagonals = pathDiagonals;
 						spaces = pathSpaces;

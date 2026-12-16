@@ -1,4 +1,5 @@
 import { getActivityBaseType } from './helpers/ac5e-helpers-activity.mjs';
+import { getDistanceMeasurement, resolveDistanceDocuments } from './helpers/ac5e-helpers-distance.mjs';
 import Constants from './ac5e-constants.mjs';
 import { getTokenDocument, getTokenPlaceable } from './helpers/ac5e-helpers-token.mjs';
 import { _activeModule, _dispositionCheck, _filterOptinEntries, _getDistance, _hasItem, _hasStatuses, _localize, _safeFromUuidSync } from './ac5e-helpers.mjs';
@@ -79,15 +80,17 @@ export function checkNearby(token, disposition, radius, { count = false, include
 
 export function autoRanged(activity, token, target, options = {}) {
 	if (typeof activity === 'string') activity = fromUuidSync(activity);
-	const distanceUnit = canvas.grid.distance;
-	const distanceLabelUnit = canvas.grid.units || '';
-	const modernRules = settings.dnd5eModernRules;
+	const strict = options.strict === true;
+	const grid = strict ? getTokenDocument(token)?.parent?.grid : canvas.grid;
+	if (strict && (!activity || !grid || !Number.isFinite(options.distance))) return { status: 'unavailable', inRange: false, range: false, distance: null };
+	const distanceUnit = grid.distance;
+	const distanceLabelUnit = grid.units || '';
 	const isSpell = activity.isSpell;
 	const isAttack = getActivityBaseType(activity) === 'attack';
 	const hookType = options.ac5eConfig?.hookType ?? options?.hook;
 	const isRangeProfileContext = hookType === 'attack' || hookType === 'use' || !hookType;
 	const isAttackRangeContext = isAttack && isRangeProfileContext;
-	const { checkRange: midiCheckRange, nearbyFoe: midiNearbyFoe } = _activeModule('midi-qol') && MidiQOL.configSettings().optionalRulesEnabled ? MidiQOL.configSettings().optionalRules : {};
+	const { checkRange: midiCheckRange, nearbyFoe: midiNearbyFoe } = !strict && _activeModule('midi-qol') && MidiQOL.configSettings().optionalRulesEnabled ? MidiQOL.configSettings().optionalRules : {};
 	const allowMidiRangeOverride = options?.allowMidiRangeOverride !== false;
 	const midiChecks = allowMidiRangeOverride && midiCheckRange && midiCheckRange !== 'none';
 	const { attackMode } = options;
@@ -110,7 +113,7 @@ export function autoRanged(activity, token, target, options = {}) {
 		const improvisedThrow = isAttack && !isSpell && item?.type === 'weapon'
 			&& ((item.system.type?.value === 'improv' && actionType === 'rwak') || (options.attackMode?.includes('thrown') && !nativeThrown));
 		if (improvisedThrow && activityRange?.override !== true) {
-			const units = canvas.grid.units || 'ft';
+			const units = distanceLabelUnit || 'ft';
 			return { value: convertRangeLength(20, 'ft', units), long: convertRangeLength(60, 'ft', units), units };
 		}
 		if (activityRange?.override !== false) return activityRange;
@@ -118,23 +121,40 @@ export function autoRanged(activity, token, target, options = {}) {
 		return itemRange ?? activityRange;
 	};
 	const range = resolveBaseRange();
-	if (!range) return {};
+	if (!range) return strict ? { status: 'unavailable', inRange: false, range: false, distance: options.distance } : {};
 	// A unitless grid counts spaces. Convert native attack lengths to the scene's distance per space.
-	const unitlessGrid = isAttackRangeContext && !distanceLabelUnit.trim() && !canvas.grid.isGridless;
+	const unitlessGrid = (strict || isAttackRangeContext) && !distanceLabelUnit.trim() && !grid.isGridless;
 	const toSceneRange = (value, units = range.units) => {
 		const length = Number(value);
 		if (!Number.isFinite(length)) return undefined;
-		if (!unitlessGrid) return length;
+		if (!unitlessGrid) {
+			if (strict && units && units !== distanceLabelUnit && CONFIG.DND5E.movementUnits?.[distanceLabelUnit] && CONFIG.DND5E.movementUnits?.[units]) {
+				return convertRangeLength(length, units, distanceLabelUnit);
+			}
+			return length;
+		}
 		const feet = units && units !== 'ft' ? convertRangeLength(length, units, 'ft') : length;
 		return (Number.isFinite(feet) ? feet : length) * distanceUnit / 5;
 	};
 	const baseShort = toSceneRange(range.value);
 	const baseLong = toSceneRange(range.long);
 	const baseReach = toSceneRange(range.reach);
+	const distance = options?.distance ?? (target ? _getDistance(token, target) : undefined);
+	if (strict) {
+		if (isMeleeAttack) {
+			const itemRange = item?.system?.range;
+			const reach = baseReach || (isSpell || activity.range?.override ? baseShort : toSceneRange(itemRange?.reach, itemRange?.units)) || toSceneRange(5, 'ft');
+			const inRange = distance <= reach;
+			return { status: 'measured', inRange, range: inRange ? 'normal' : false, distance };
+		}
+		if (!(baseShort > 0) && !(baseLong > 0)) return { status: 'unavailable', inRange: false, range: false, distance };
+		const band = distance <= baseShort ? 'short' : distance <= baseLong ? 'long' : false;
+		return { status: 'measured', inRange: !!band, range: band, distance };
+	}
+	const modernRules = settings.dnd5eModernRules;
 	let short = baseShort;
 	let long = baseLong;
 	let reach = baseReach;
-	const distance = options?.distance ?? (target ? _getDistance(token, target) : undefined);
 	const normalizedDamageTypes =
 		Array.isArray(options?.damageTypes) ? options.damageTypes
 		: options?.damageTypes ? [options.damageTypes]
@@ -378,6 +398,12 @@ export function autoRanged(activity, token, target, options = {}) {
 }
 
 export function checkRanged(activity, token, target, options = {}) {
+	if (options.strict === true) {
+		const [source, recipient] = resolveDistanceDocuments(token, target);
+		const measurement = getDistanceMeasurement(source, recipient, { includeHeight: options.includeHeight, applyRangeRules: false });
+		if (measurement.status !== 'measured') return { ...measurement, inRange: false, range: false };
+		return autoRanged(activity, source, recipient, { ...options, distance: measurement.distance, allowMidiRangeOverride: false });
+	}
 	return autoRanged(activity, token, target, { ...options, allowMidiRangeOverride: false });
 }
 
