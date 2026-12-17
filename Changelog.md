@@ -1,3 +1,10 @@
+## 14.612.5.1
+
+- Fixed negative **Extra Dice** adjustments with **Critical Static** on critical Attack activity damage, including when targeting a selected damage opt-in. Standalone Damage activities can still apply the reduction before critical doubling.
+- Fixed **Out of Range** checks for melee Feature activities. They now use the activity's own range. Weapon attacks keep the item's melee reach when the activity overrides its ranged or thrown range.
+- Range flags now apply to the effective reach or range. For example, `reach=+5` extends 15 ft. of reach to 20 ft., `reach=0` sets it to zero, and a generic range bonus preserves a short-only attack's single range band.
+- Range checks now use the evaluated range of spell activities and convert recognized distance units to the scene's units.
+
 ## 14.612.5
 
 - Exposed `ac5e.getDistanceMeasurement()` and added `checkRanged(..., { strict: true })` for integrations that need to check an activity's range independently of automation settings.
