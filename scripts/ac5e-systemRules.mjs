@@ -84,7 +84,7 @@ export function autoRanged(activity, token, target, options = {}) {
 	const grid = strict ? getTokenDocument(token)?.parent?.grid : canvas.grid;
 	if (strict && (!activity || !grid || !Number.isFinite(options.distance))) return { status: 'unavailable', inRange: false, range: false, distance: null };
 	const distanceUnit = grid.distance;
-	const distanceLabelUnit = grid.units || '';
+	const distanceLabelUnit = grid.units?.trim() || '';
 	const isSpell = activity.isSpell;
 	const isAttack = getActivityBaseType(activity) === 'attack';
 	const hookType = options.ac5eConfig?.hookType ?? options?.hook;
@@ -106,48 +106,55 @@ export function autoRanged(activity, token, target, options = {}) {
 	const convertRangeLength = (value, from, to) => foundry.utils.isNewerVersion(game.system.version, '6.1')
 		? dnd5e.utils.convertLength(value, from, { to, strict: false, legacy: false }).value
 		: dnd5e.utils.convertLength(value, from, to, { strict: false });
+	const itemRange = item?.system?.range;
+	// Native weapon attacks display item reach for melee and the activity override for ranged modes.
+	const usesWeaponRange = isAttack && item?.type === 'weapon' && itemRange && !activity.isRider
+		&& (isMeleeAttack || !activity.range?.override);
 	const resolveBaseRange = () => {
 		const activityRange = activity?.range;
 		const properties = item?.system?.properties;
 		const nativeThrown = properties?.has?.('thr') ?? properties?.includes?.('thr') ?? false;
 		const improvisedThrow = isAttack && !isSpell && item?.type === 'weapon'
 			&& ((item.system.type?.value === 'improv' && actionType === 'rwak') || (options.attackMode?.includes('thrown') && !nativeThrown));
-		if (improvisedThrow && activityRange?.override !== true) {
-			const units = distanceLabelUnit || 'ft';
-			return { value: convertRangeLength(20, 'ft', units), long: convertRangeLength(60, 'ft', units), units };
-		}
-		if (activityRange?.override !== false) return activityRange;
-		const itemRange = item?.system?.range;
-		return itemRange ?? activityRange;
+		if (improvisedThrow && usesWeaponRange) return { value: 20, long: 60, units: 'ft' };
+		// Weapon range has separate melee reach and ranged bands. Other activities
+		// expose a prepared range, including evaluated spell formulas and inherited values.
+		if (usesWeaponRange) return itemRange;
+		return activityRange ?? (!activity.isRider ? itemRange : undefined);
 	};
 	const range = resolveBaseRange();
 	if (!range) return strict ? { status: 'unavailable', inRange: false, range: false, distance: options.distance } : {};
 	// A unitless grid counts spaces. Convert native attack lengths to the scene's distance per space.
-	const unitlessGrid = (strict || isAttackRangeContext) && !distanceLabelUnit.trim() && !grid.isGridless;
+	const unitlessGrid = (strict || isAttackRangeContext) && !distanceLabelUnit && !grid.isGridless;
+	const movementUnits = CONFIG.DND5E.movementUnits ?? {};
+	const sceneUnit = distanceLabelUnit.toLowerCase();
 	const toSceneRange = (value, units = range.units) => {
+		if (value == null || value === '') return undefined;
 		const length = Number(value);
 		if (!Number.isFinite(length)) return undefined;
 		if (!unitlessGrid) {
-			if (strict && units && units !== distanceLabelUnit && CONFIG.DND5E.movementUnits?.[distanceLabelUnit] && CONFIG.DND5E.movementUnits?.[units]) {
-				return convertRangeLength(length, units, distanceLabelUnit);
+			if (units !== sceneUnit && Object.hasOwn(movementUnits, sceneUnit) && Object.hasOwn(movementUnits, units)) {
+				return convertRangeLength(length, units, sceneUnit);
 			}
 			return length;
 		}
-		const feet = units && units !== 'ft' ? convertRangeLength(length, units, 'ft') : length;
+		const feet = units !== 'ft' && Object.hasOwn(movementUnits, units) ? convertRangeLength(length, units, 'ft') : length;
 		return (Number.isFinite(feet) ? feet : length) * distanceUnit / 5;
 	};
-	const baseShort = toSceneRange(range.value);
-	const baseLong = toSceneRange(range.long);
-	const baseReach = toSceneRange(range.reach);
+	const activityDistance = toSceneRange(range.value);
+	const nativeReach = toSceneRange(range.reach);
+	const usesActivityDistanceForReach = !usesWeaponRange && nativeReach === undefined && activityDistance !== undefined;
+	const baseShort = isMeleeAttack ? undefined : activityDistance;
+	const baseLong = isMeleeAttack ? undefined : toSceneRange(range.long);
+	const defaultReach = !distanceLabelUnit || Object.hasOwn(movementUnits, sceneUnit) ? toSceneRange(5, 'ft') : distanceUnit;
+	const baseReach = isMeleeAttack ? nativeReach ?? (usesActivityDistanceForReach ? activityDistance : defaultReach) : undefined;
 	const distance = options?.distance ?? (target ? _getDistance(token, target) : undefined);
 	if (strict) {
 		if (isMeleeAttack) {
-			const itemRange = item?.system?.range;
-			const reach = baseReach || (isSpell || activity.range?.override ? baseShort : toSceneRange(itemRange?.reach, itemRange?.units)) || toSceneRange(5, 'ft');
-			const inRange = distance <= reach;
+			const inRange = distance <= baseReach;
 			return { status: 'measured', inRange, range: inRange ? 'normal' : false, distance };
 		}
-		if (!(baseShort > 0) && !(baseLong > 0)) return { status: 'unavailable', inRange: false, range: false, distance };
+		if (baseShort === undefined && baseLong === undefined) return { status: 'unavailable', inRange: false, range: false, distance };
 		const band = distance <= baseShort ? 'short' : distance <= baseLong ? 'long' : false;
 		return { status: 'measured', inRange: !!band, range: band, distance };
 	}
@@ -237,13 +244,15 @@ export function autoRanged(activity, token, target, options = {}) {
 		const rangeConfig = entry?.range ?? {};
 		const entryLabel = getRangeEntryLabel(entry);
 		if ((rangeConfig.short || rangeConfig.long || rangeConfig.reach || rangeConfig.bonus) && entryLabel) profileSourceLabels.add(entryLabel);
-		short = applyRangeComponent(short, rangeConfig.short);
-		long = applyRangeComponent(long, rangeConfig.long);
-		reach = applyRangeComponent(reach, rangeConfig.reach);
-		if (rangeConfig.bonus) {
-			short = applyRangeComponent(short, rangeConfig.bonus);
-			long = applyRangeComponent(long, rangeConfig.bonus);
+		if (isMeleeAttack) {
+			if (usesActivityDistanceForReach) reach = applyRangeComponent(reach, rangeConfig.short);
+			reach = applyRangeComponent(reach, rangeConfig.reach);
 			reach = applyRangeComponent(reach, rangeConfig.bonus);
+		} else {
+			short = applyRangeComponent(short, rangeConfig.short);
+			long = applyRangeComponent(long, rangeConfig.long);
+			if (short !== undefined) short = applyRangeComponent(short, rangeConfig.bonus);
+			if (long !== undefined) long = applyRangeComponent(long, rangeConfig.bonus);
 		}
 		if (supportsAttackOnlyRangeEffects) {
 			if (typeof rangeConfig.longDisadvantage === 'boolean') longDisadvantage = rangeConfig.longDisadvantage;
@@ -288,9 +297,9 @@ export function autoRanged(activity, token, target, options = {}) {
 				hookType,
 				distance,
 				baseRange: {
-					short: range?.value,
-					long: range?.long,
-					reach: range?.reach,
+					short: baseShort,
+					long: baseLong,
+					reach: baseReach,
 				},
 				entries: rangeEntries.map((entry) => ({
 					label: getRangeEntryLabel(entry),
@@ -315,14 +324,13 @@ export function autoRanged(activity, token, target, options = {}) {
 	const noLongDisadvantage = !longDisadvantage;
 	const flags = token.actor?.flags?.[Constants.MODULE_ID];
 	const spellSniper = flags?.spellSniper || _hasItem(token.actor, 'AC5E.Feats.SpellSniper');
-	if (spellSniper && isSpell && isAttack && !!short) {
-		if (modernRules && short >= 2 * distanceUnit) short += 12 * distanceUnit;
-		else short *= 2;
+	if (spellSniper && isSpell && isAttack) {
+		const extendRange = (value) => modernRules && value >= 2 * distanceUnit ? value + 12 * distanceUnit : value * 2;
+		if (short) short = extendRange(short);
+		if (isMeleeAttack && usesActivityDistanceForReach && reach) reach = extendRange(reach);
 	}
 	if (isMeleeAttack) {
-		const itemRange = item?.system?.range;
-		const meleeReach = reach || (isSpell || activity.range?.override ? short : toSceneRange(itemRange?.reach, itemRange?.units)) || distanceUnit;
-		const inReach = distance <= meleeReach;
+		const inReach = distance <= reach;
 		const meleeOutOfRangeFail = inReach ? false : outOfRangeFail;
 		return {
 			nearbyFoe: false,
@@ -350,7 +358,7 @@ export function autoRanged(activity, token, target, options = {}) {
 		!crossbowExpert &&
 		!(modernRules && ((isSpell && spellSniper) || (!isSpell && sharpShooter)));
 	let isShort, isLong;
-	if (midiChecks || (!outOfRangeFail && !longDisadvantage) || (!short && !long) || distance <= short) isShort = true;
+	if (midiChecks || (!outOfRangeFail && !longDisadvantage) || (short === undefined && long === undefined) || distance <= short) isShort = true;
 	if (!isShort) {
 		if (longDisadvantage || outOfRangeFail) isLong = distance <= long;
 		if (!isLong && !outOfRangeFail) isLong = true;
