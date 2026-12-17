@@ -120,7 +120,7 @@ export function doDialogDamageRender(dialog, elem, getConfigAC5E, deps) {
 			}
 			return;
 		}
-		const changed = applyOrResetFormulaChanges(elem, getConfigAC5E, 'apply', baseFormulas, damageTypesByIndex);
+		const changed = applyOrResetFormulaChanges(elem, getConfigAC5E, 'apply', baseFormulas, damageTypesByIndex, dialog.config);
 		const effectiveFormulas = getConfigAC5E.preservedInitialData?.modified ?? formulas;
 		syncAppendedBonusRolls(dialog, getConfigAC5E, effectiveFormulas);
 		if (shouldTriggerBaseRollPreviewResync(dialog, effectiveFormulas.length)) {
@@ -232,7 +232,7 @@ export function doDialogDamageRender(dialog, elem, getConfigAC5E, deps) {
 		const nextDamageTypesByIndex = [...effectiveDamageTypesByIndex];
 		getConfigAC5E.options.selectedDamageTypes = effectiveSelects;
 		getConfigAC5E.options.selectedDamageTypesByIndex = nextDamageTypesByIndex;
-		applyOrResetFormulaChanges(elem, getConfigAC5E, 'apply', baseFormulas, nextDamageTypesByIndex);
+		applyOrResetFormulaChanges(elem, getConfigAC5E, 'apply', baseFormulas, nextDamageTypesByIndex, dialog.config);
 		syncDamageRollTypeOverrideOptions(getConfigAC5E, dialog?.config?.rolls);
 		syncCriticalStaticBonusDamageRollOptions(getConfigAC5E, dialog?.config?.rolls);
 		refreshDamageDialog(dialog);
@@ -1168,6 +1168,31 @@ function normalizeCriticalBonusDamageFormula(value) {
 	return typeof value === 'string' && value.trim().length ? value.trim() : '';
 }
 
+function applyCriticalStaticDiceCount(count, adjustment, sides, suffix, critical, criticalParts) {
+	if (adjustment >= 0) {
+		if (adjustment > 0) criticalParts.push(`${adjustment}d${sides}${suffix}`);
+		return count;
+	}
+
+	const multiplier = Math.max(1, critical.multiplier ?? 2);
+	if (critical.powerfulCritical) {
+		const copies = Math.max(1, multiplier - 1);
+		const remaining = Math.max(0, count * (1 + copies) + adjustment);
+		const rolled = Math.min(count, remaining);
+		const maximized = remaining - rolled;
+		const scaledCount = Math.floor(maximized / copies);
+		if (rolled > scaledCount) criticalParts.push(`${rolled - scaledCount}d${sides}${suffix}`);
+		if (maximized % copies) criticalParts.push(String((maximized % copies) * Number(sides)));
+		return scaledCount;
+	}
+
+	// Let dnd5e multiply the whole groups, then roll the remainder once.
+	const remaining = Math.max(0, count * multiplier + adjustment);
+	const remainder = remaining % multiplier;
+	if (remainder) criticalParts.push(`${remainder}d${sides}${suffix}`);
+	return Math.floor(remaining / multiplier);
+}
+
 function hasBaseRollPreviewDesync(dialog, baseCount = 0) {
 	const renderedRolls = Array.isArray(dialog?.rolls) ? dialog.rolls : [];
 	const configuredRolls = Array.isArray(dialog?.config?.rolls) ? dialog.config.rolls : [];
@@ -1478,7 +1503,7 @@ function _shiftDamageDieSize(sides, steps, progression) {
 	return progression[nextIndex] ?? current;
 }
 
-export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', baseFormulas, damageTypesByIndex = []) {
+export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', baseFormulas, damageTypesByIndex = [], rollConfig) {
 	const formulas =
 		Array.isArray(baseFormulas) && baseFormulas.length ?
 			baseFormulas
@@ -1843,14 +1868,19 @@ export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', 
 		targetedExtraDiceByOptinId.set(optinId, adjustments);
 	}
 	const formulaReplacementData = getDamageFormulaReplacementData(getConfigAC5E);
-	const modifyTargetedExtraDice = (formula, optinId, isCriticalRoll, criticalParts) => {
+	const criticalOptions = (index) => ({
+		...rollConfig?.critical,
+		...(index < formulas.length ? rollConfig?.rolls?.[index]?.options?.critical : {}),
+	});
+	const modifyTargetedExtraDice = (formula, optinId, isCriticalRoll, criticalParts, critical) => {
 		const adjustments = targetedExtraDiceByOptinId.get(optinId);
-		if (!adjustments?.length) return formula;
+		const alteration = targetedDiceStepsByOptinId.get(optinId);
+		if (!adjustments?.length && !alteration) return formula;
 		let additive = 0;
 		let multiplier = 1;
 		let criticalAdditive = 0;
 		let criticalMultiplier = 1;
-		for (const adjustment of adjustments) {
+		for (const adjustment of adjustments ?? []) {
 			if (adjustment.criticalStatic && isCriticalRoll) {
 				criticalAdditive += adjustment.additive;
 				criticalMultiplier *= adjustment.multiplier;
@@ -1859,12 +1889,14 @@ export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', 
 				multiplier *= adjustment.multiplier;
 			}
 		}
-		return resolveDamageFormulaDataReferences(formula, formulaReplacementData).replace(/(\d*)d(\d+)([a-z0-9]*)?/gi, (match, count, sides, suffix = '') => {
+		const source = adjustments?.length ? resolveDamageFormulaDataReferences(formula, formulaReplacementData) : formula;
+		return source.replace(/(\d*)d(\d+)([a-z0-9]*)?/gi, (match, count, sides, suffix = '') => {
 			const originalCount = Number(count || 1);
-			const nextCount = Math.max(0, originalCount * multiplier + additive);
+			const modifiedCount = Math.max(0, originalCount * multiplier + additive);
+			const nextSides = alteration ? _applyDamageDiceAlteration(sides, alteration, _getDamageDiceStepProgression()) : sides;
 			const criticalCount = originalCount * Math.max(0, criticalMultiplier - 1) + criticalAdditive;
-			if (criticalCount > 0) criticalParts.push(`${criticalCount}d${sides}${suffix}`);
-			return `${count || nextCount !== 1 ? nextCount : ''}d${sides}${suffix}`;
+			const nextCount = applyCriticalStaticDiceCount(modifiedCount, criticalCount, nextSides, suffix, critical, criticalParts);
+			return `${count || nextCount !== 1 ? nextCount : ''}d${nextSides}${suffix}`;
 		});
 	};
 	const targetedBonusRollsByKey = new Map();
@@ -1918,13 +1950,12 @@ export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', 
 		const hasDisadvantage = [...subjectDisadvantage, ...opponentDisadvantage]
 			.some((disadvantageEntry) => shouldApplyDamageEntryToSyntheticRoll(disadvantageEntry, syntheticRollType, syntheticRollTypes, { selectedTypes: allTypes }));
 		const criticalParts = [];
-		const isCriticalRoll = !criticalStatic && isRollCriticalForExtraDice(getConfigAC5E, formulas.length + offset);
-		let baseFormula = entry.parts?.length ? entry.parts.map((part, index) => {
-			const optinId = entry.optinIds?.[index];
-			part = modifyTargetedExtraDice(part, optinId, isCriticalRoll, criticalParts);
-			const alteration = targetedDiceStepsByOptinId.get(optinId);
-			return alteration ? part.replace(/(\d*)d(\d+)([a-z0-9]*)?/gi, (match, count, sides, existing = '') => `${count || ''}d${_applyDamageDiceAlteration(sides, alteration, _getDamageDiceStepProgression())}${existing}`) : part;
-		}).join(' + ') : '0';
+		const rollIndex = formulas.length + offset;
+		const isCriticalRoll = !criticalStatic && isRollCriticalForExtraDice(getConfigAC5E, rollIndex);
+		const critical = criticalOptions(rollIndex);
+		let baseFormula = entry.parts?.length ? entry.parts.map((part, index) =>
+			modifyTargetedExtraDice(part, entry.optinIds?.[index], isCriticalRoll, criticalParts, critical)
+		).join(' + ') : '0';
 		const appliesToSynthetic = (change) => (!(change.optin || change.forceOptin) || isOptinEntrySelected(change))
 			&& !resolveEntryAddTo(change).optinId
 			&& shouldApplyDamageEntryToSyntheticRoll(change, syntheticRollType, syntheticRollTypes, { selectedTypes: allTypes });
@@ -1948,11 +1979,11 @@ export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', 
 		}
 		baseFormula = baseFormula.replace(/(\d*)d(\d+)([a-z0-9]*)?/gi, (match, count, sides, existing = '') => {
 			const originalCount = Number(count || 1);
-			const nextCount = originalCount * extraDice.multiplier + extraDice.additive;
+			const modifiedCount = Math.max(0, originalCount * extraDice.multiplier + extraDice.additive);
 			const nextSides = _applyDamageDiceAlteration(sides, alteration, _getDamageDiceStepProgression());
 			const criticalCount = originalCount * Math.max(0, extraDice.criticalStaticMultiplier - 1) + extraDice.criticalStaticAdditive;
-			if (criticalCount > 0) criticalParts.push(`${criticalCount}d${nextSides}${existing}`);
-			return `${count || nextCount !== 1 ? Math.max(0, nextCount) : ''}d${nextSides}${existing}`;
+			const nextCount = applyCriticalStaticDiceCount(modifiedCount, criticalCount, nextSides, existing, critical, criticalParts);
+			return `${count || nextCount !== 1 ? nextCount : ''}d${nextSides}${existing}`;
 		});
 		// Keep leading negative dice at the top level for the system's damage breakdown.
 		const formulaState = applyDamageFormulaModifiers(baseFormula.startsWith('-') ? `0 ${baseFormula}` : baseFormula, modifierValues);
@@ -2083,16 +2114,10 @@ export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', 
 	const activeDamageTypeArray = Array.isArray(activeDamageTypeByRoll) ? activeDamageTypeByRoll : originals.map(() => undefined);
 	const diceRegex = /(\d*)d(\d+)([a-z0-9]*)?/gi;
 	const diceProgression = _getDamageDiceStepProgression();
-	const applyTargetedDiceStep = (formula, optinId) => {
-		const alteration = targetedDiceStepsByOptinId.get(optinId);
-		if (!alteration) return formula;
-		return formula.replace(diceRegex, (match, count, sides, existing = '') => `${count || ''}d${_applyDamageDiceAlteration(sides, alteration, diceProgression)}${existing}`);
-	};
 	const targetedCriticalPartsByRoll = originals.map(() => []);
 	const displayedBonusPartsByRoll = bonusPartsByRoll.map((parts, index) => parts.map((part, partIndex) => {
 		const optinId = bonusPartOptinIdsByRoll[index]?.[partIndex];
-		const adjusted = modifyTargetedExtraDice(part, optinId, isRollCriticalForExtraDice(getConfigAC5E, index), targetedCriticalPartsByRoll[index]);
-		return applyTargetedDiceStep(adjusted, optinId);
+		return modifyTargetedExtraDice(part, optinId, isRollCriticalForExtraDice(getConfigAC5E, index), targetedCriticalPartsByRoll[index], criticalOptions(index));
 	}));
 	const criticalBonusDamageByRoll = originals.map(() => '');
 	getConfigAC5E.preservedInitialData.modified = originals.map((formula, index) => {
@@ -2119,20 +2144,18 @@ export function applyOrResetFormulaChanges(elem, getConfigAC5E, mode = 'apply', 
 		const extraDiceMultiplier = extraDiceAdjustments[index]?.multiplier ?? 1;
 		const diceAlteration = diceStepTotals[index] ?? { steps: 0, setSides: null };
 		const criticalStaticParts = [];
+		const critical = criticalOptions(index);
 		const transformFormula = (source, partSuffix) => source.replace(diceRegex, (match, count, sides, existing = '') => {
 			const baseCount = parseInt(count || '1', 10);
 			const newCount = baseCount * extraDiceMultiplier + extraDiceAdditive;
 			if (newCount <= 0) return `0d${sides}${existing}`;
 			const shiftedSides = _applyDamageDiceAlteration(sides, diceAlteration, diceProgression);
-			const nextCount = count || newCount !== 1 || extraDiceMultiplier !== 1 || extraDiceAdditive !== 0 ? newCount : '';
 			const extremeModifier = getDamageExtremeDieModifier(rollOptionModifierState, shiftedSides);
-			const diceTerm = `${nextCount}d${shiftedSides}${partSuffix}${existing}${extremeModifier}`;
 			const criticalStaticCount = baseCount * Math.max(0, extraDiceCriticalStaticMultiplier - 1) + extraDiceCriticalStaticAdditive;
-			if (criticalStaticCount > 0) {
-				const criticalDiceTerm = `${criticalStaticCount}d${shiftedSides}${partSuffix}${existing}${extremeModifier}`;
-				criticalStaticParts.push(criticalDiceTerm);
-			}
-			return diceTerm;
+			const dieSuffix = `${partSuffix}${existing}${extremeModifier}`;
+			const adjustedCount = applyCriticalStaticDiceCount(newCount, criticalStaticCount, shiftedSides, dieSuffix, critical, criticalStaticParts);
+			const nextCount = count || adjustedCount !== 1 || extraDiceMultiplier !== 1 || extraDiceAdditive !== 0 ? adjustedCount : '';
+			return `${nextCount}d${shiftedSides}${dieSuffix}`;
 		});
 		let baseDamageFormula = index === 0 ? transformFormula(resolvedFormula.slice(0, baseFormulaLength), suffix) : '';
 		let bonusDamageFormula = transformFormula(
@@ -2309,7 +2332,7 @@ export function applyDamageFormulaStateToConfig(ac5eConfig, config) {
 		return typeof type === 'string' && type.trim().length ? type.toLowerCase() : undefined;
 	});
 	ac5eConfig.options ??= {};
-	applyOrResetFormulaChanges(null, ac5eConfig, 'apply', baseFormulas, damageTypesByIndex);
+	applyOrResetFormulaChanges(null, ac5eConfig, 'apply', baseFormulas, damageTypesByIndex, config);
 	syncAppendedBonusRolls({ config }, ac5eConfig, ac5eConfig.preservedInitialData?.modified ?? baseFormulas);
 	syncDamageRollTypeOverrideOptions(ac5eConfig, config.rolls);
 	const syncedBaseRolls = getNonSyntheticDamageRolls(config.rolls);
