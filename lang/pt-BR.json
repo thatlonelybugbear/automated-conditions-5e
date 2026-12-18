@@ -154,6 +154,13 @@
 	"AC5E.Raging": "Em Fúria",
 	"AC5E.SubtleSpell": "Magia Sutil",
 	"AC5E.OutOfRange": "Fora do alcance",
+  	"AC5E.KeepFastForward": {
+    	"Name": "Manter Avanço Rápido para Opcionais Automáticos",
+    	"Hint": "As opções selecionadas utilizam seus valores padrão durante o Avanço Rápido e ainda podem ser alteradas sempre que a janela de rolagem for aberta.",
+   		"Cover": "Cobertura",
+    	"Visibility": "Visibilidade",
+    	"Dodge": "Esquivar"
+  	},
 	"AC5E.Item": "Item",
 	"AC5E.Feats": {
 		"CrossbowExpert": "Especialista em Bestas",
@@ -198,6 +205,8 @@
 	"AC5E.TargetGrantsNoDisadvantage": "Sem Desvantagem Concedido",
 	"AC5E.CannotSeeTarget": "Não Consegue Ver o Alvo",
 	"AC5E.TargetCannotSeeAttacker": "Alvo Não Consegue Ver o Atacante",
+	"AC5E.AttackerHiddenFromDodger": "O atacante está oculto da criatura que está esquivando?",
+  	"AC5E.SaveSourceHiddenFromDodger": "A origem da salvaguarda está oculta da criatura que está esquivando?",
 	"AC5E.Bonus": "Bônus",
 	"AC5E.AbilityOverride": "Substituição de Atributo",
 	"AC5E.ExtraDice": "Dado Extra",
