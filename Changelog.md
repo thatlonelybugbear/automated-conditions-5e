@@ -1,3 +1,8 @@
+## 14.612.5.2
+
+- Fixed the roll dialogs so flags that depend on `optinSelected` are reevaluated when a preselected opt-in first becomes active.
+- Updated pt_BR translation by [Kharmans](<https://github.com/Kharmans>) 🤗
+
 ## 14.612.5.1
 
 - Fixed negative **Extra Dice** adjustments with **Critical Static** on critical Attack activity damage, including when targeting a selected damage opt-in. Standalone Damage activities can still apply the reduction before critical doubling.

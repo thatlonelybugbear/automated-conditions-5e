@@ -4,9 +4,46 @@ import { getDialogAc5eConfig, syncDialogAc5eState } from './ac5e-hooks-dialog-st
 import { appendPartsToD20Config, collectPreservedExternalD20Parts, doDialogAttackRender, getD20ActivePartsSnapshot, refreshDialogAbilityState } from './ac5e-hooks-dialog-d20-state.mjs';
 import { applyOptinCriticalToDamageConfig, doDialogDamageRender } from './ac5e-hooks-dialog-damage-state.mjs';
 import { applyTargetADCStateToD20Config, rebuildOptinTargetADCState } from './ac5e-hooks-roll-target-adc.mjs';
-import { _safeFromUuidSync } from '../ac5e-helpers.mjs';
+import { _getOptinSelectionBooleans, _isOptinSelectionActive, _safeFromUuidSync } from '../ac5e-helpers.mjs';
 import { applySimpleCover5eDialogTooltip } from '../integrations/ac5e-simplecover5e.mjs';
 import { applyWavesCoverToD20Config } from '../integrations/ac5e-waves.mjs';
+
+function hasOptinConditionChanges(previous, current) {
+	const previousValues = _getOptinSelectionBooleans(previous);
+	const currentValues = _getOptinSelectionBooleans(current);
+	return Object.keys(previousValues).length !== Object.keys(currentValues).length ||
+		Object.entries(currentValues).some(([id, enabled]) => previousValues[id] !== enabled);
+}
+
+const automaticOptinRefreshes = new WeakMap();
+
+function queueAutomaticOptinRefresh(dialog, elem, ac5eConfig, refresh, deps) {
+	let state = automaticOptinRefreshes.get(dialog);
+	if (!state) {
+		const evaluated = new Set();
+		state = {
+			evaluated,
+			pending: false,
+			reset(event) {
+				if (event.isTrusted) evaluated.clear();
+			},
+		};
+		automaticOptinRefreshes.set(dialog, state);
+	}
+	elem.addEventListener('change', state.reset, true);
+	if (state.pending) return;
+	state.pending = true;
+	requestAnimationFrame(() => {
+		state.pending = false;
+		const activeConfig = getDialogAc5eConfig(dialog, ac5eConfig) ?? ac5eConfig;
+		const selectionValues = _getOptinSelectionBooleans(activeConfig.optinSelected);
+		const signature = JSON.stringify(Object.entries(selectionValues).sort(([left], [right]) => left.localeCompare(right)));
+		// A rebuild can change which opt-ins are shown. Each selection state gets one automatic evaluation per user change.
+		if (state.evaluated.has(signature)) return;
+		state.evaluated.add(signature);
+		refresh?.(dialog, activeConfig, deps);
+	});
+}
 
 function logInitialOptinFormulaDebug(stage, render, ac5eConfig) {
 	if (!globalThis.ac5e?.debug?.initialOptinFormula) return;
@@ -34,6 +71,8 @@ function logInitialOptinFormulaDebug(stage, render, ac5eConfig) {
 }
 
 export function renderRollConfigDialogHijack(hook, render, elem, initialConfig, deps) {
+	const optinRefreshState = automaticOptinRefreshes.get(render);
+	if (optinRefreshState) elem.addEventListener('change', optinRefreshState.reset, true);
 	let getConfigAC5E = initialConfig;
 	getConfigAC5E = bindDialogAbilityRefresh(hook, render, elem, getConfigAC5E, deps);
 	getConfigAC5E = hook === 'damageDialog' ? syncDamageDialogState(render, elem, getConfigAC5E, deps) : syncD20DialogState(hook, render, elem, getConfigAC5E, deps);
@@ -108,6 +147,7 @@ function syncAttackDialogState(render, elem, initialConfig, deps) {
 function syncNonInitiativeD20DialogState(hook, render, elem, initialConfig, deps) {
 	const getConfigAC5E = initialConfig;
 	if (hook !== 'd20Dialog' || !['attack', 'save', 'check', 'init', 'initiative'].includes(getConfigAC5E?.hookType)) return getConfigAC5E;
+	const previousSelections = getConfigAC5E.optinSelected;
 	deps.renderOptionalBonusesRoll(render, elem, getConfigAC5E, deps);
 	const optinSelections = deps.readOptinSelections(elem, getConfigAC5E);
 	deps.setOptinSelections(getConfigAC5E, optinSelections);
@@ -116,7 +156,7 @@ function syncNonInitiativeD20DialogState(hook, render, elem, initialConfig, deps
 		[
 			...(getConfigAC5E?.subject?.abilityOverride ?? []),
 			...(getConfigAC5E?.opponent?.abilityOverride ?? []),
-		].some((entry) => entry?.preselected && getConfigAC5E?.optinSelected?.[entry.id]);
+		].some((entry) => entry?.preselected && _isOptinSelectionActive(optinSelections[entry.id]));
 	const selectedVisibilityOptins = Object.entries(getConfigAC5E?.optinSelected ?? {})
 		.filter(([id, selected]) => selected && String(id).startsWith('ac5e:visibility:'))
 		.map(([id]) => id);
@@ -135,15 +175,13 @@ function syncNonInitiativeD20DialogState(hook, render, elem, initialConfig, deps
 		appendPartsToD20Config(render.config, externalParts);
 		syncDialogAc5eState(render, getConfigAC5E);
 	}
-	if (hasPreselectedAbilityOverride && !elem.dataset.ac5eInitialAbilityOverrideSyncApplied) {
-		elem.dataset.ac5eInitialAbilityOverrideSyncApplied = 'true';
-		requestAnimationFrame(() => {
-			const activeConfig = getDialogAc5eConfig(render, getConfigAC5E) ?? getConfigAC5E;
-			deps.handleD20OptinSelectionsChanged?.(render, activeConfig, deps);
-		});
+	const needsAbilityOverrideSync = hasPreselectedAbilityOverride && !elem.dataset.ac5eInitialAbilityOverrideSyncApplied;
+	if (needsAbilityOverrideSync) elem.dataset.ac5eInitialAbilityOverrideSyncApplied = 'true';
+	if (hasOptinConditionChanges(previousSelections, optinSelections) || needsAbilityOverrideSync) {
+		queueAutomaticOptinRefresh(render, elem, getConfigAC5E, deps.handleD20OptinSelectionsChanged, deps);
 	}
-	if (selectedVisibilityOptins.length && !elem.dataset.ac5eInitialOptinSyncApplied) {
-		elem.dataset.ac5eInitialOptinSyncApplied = 'true';
+	if (selectedVisibilityOptins.length && !render._ac5eInitialVisibilityOptinSyncApplied) {
+		render._ac5eInitialVisibilityOptinSyncApplied = true;
 		logInitialOptinFormulaDebug('beforeRebuild', render, getConfigAC5E);
 		requestAnimationFrame(() => {
 			render?.rebuild?.();
@@ -189,11 +227,15 @@ function applyLiteralD20CountToDialogFormula(render, elem, ac5eConfig) {
 
 function syncDamageDialogState(render, elem, initialConfig, deps) {
 	let getConfigAC5E = initialConfig;
+	const previousSelections = getConfigAC5E.optinSelected;
 	const refreshed = doDialogDamageRender(render, elem, getConfigAC5E, deps);
 	if (refreshed) getConfigAC5E = refreshed;
-	syncDialogAc5eState(render, getConfigAC5E);
 	const currentSelections = deps.readOptinSelections(elem, getConfigAC5E);
 	deps.setOptinSelections(getConfigAC5E, currentSelections);
+	syncDialogAc5eState(render, getConfigAC5E);
+	if (hasOptinConditionChanges(previousSelections, currentSelections)) {
+		queueAutomaticOptinRefresh(render, elem, getConfigAC5E, deps.handleDamageOptinSelectionsChanged, deps);
+	}
 	applyOptinCriticalToDamageConfig(getConfigAC5E, render.config);
 	const isCritical = render?.config?.isCritical ?? getConfigAC5E?.isCritical;
 	const hasCriticalAction = !!elem.querySelector('button[data-action="critical"]');
