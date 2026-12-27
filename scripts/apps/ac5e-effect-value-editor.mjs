@@ -2395,8 +2395,8 @@ function renderAssistStage(root, assist, selectionState, textarea) {
 	const nodes = filterText ? stageNodes.filter((node) => assistEntryMatchesToken(node?.label, filterText)) : stageNodes;
 	const activePath = root.dataset.ac5eAssistActivePath ?? '';
 	const activeValueChoices = activePath ? resolveAssistValueChoices(activePath, assist?.enumValues) : [];
-	const exactValueNode =
-		filterText && nodes.length === 1 && (nodes[0]?.label ?? '').toLowerCase() === filterText && resolveAssistValueChoices(nodes[0]?.path, assist?.enumValues).length ? nodes[0] : null;
+	const exactValueNode = filterText ? nodes.find((node) =>
+		(node.label ?? '').toLowerCase() === filterText && resolveAssistValueChoices(node.path, assist?.enumValues).length) : null;
 	const fallbackPath =
 		exactValueNode ? exactValueNode.path
 		: nodes.length === 1 ? nodes[0]?.path
@@ -3752,9 +3752,28 @@ function renderAssistNodeStage(nodes, headerPath, canGoBack, valueChoices = []) 
 	`;
 }
 
+const ACTIVITY_FIELD_ENUMS = new Map([
+	['activation.type', 'activityActivationTypes'],
+	['attack.type.value', 'attackTypes'],
+	['attack.type.classification', 'attackClassifications'],
+	['target.affects.type', 'individualTargetTypes'],
+	['target.template.type', 'areaTargetTypes'],
+	['range.units', 'rangeTypes'],
+]);
+
+function getActivityFieldEnum(path) {
+	const match = /^(?:activity|originActivity)\.(.+)$/.exec(path);
+	return match ? ACTIVITY_FIELD_ENUMS.get(match[1]) : undefined;
+}
+
 function resolveAssistValueChoices(path, enumValues) {
 	const sourcePath = `${path ?? ''}`.trim();
 	if (!sourcePath) return [];
+	const activityFieldEnum = getActivityFieldEnum(sourcePath);
+	if (activityFieldEnum) {
+		const values = CONFIG?.DND5E?.[activityFieldEnum] ?? {};
+		return toAssistValueChoices(Object.keys(values), values);
+	}
 	if (sourcePath.endsWith('.transformationPresets')) {
 		const presets = CONFIG.DND5E.transformation?.presets ?? {};
 		return toAssistValueChoices(Object.keys(presets), presets);
@@ -3793,10 +3812,7 @@ function resolveAssistValueChoices(path, enumValues) {
 	if (/^(?:abilities)$/.test(sourcePath) || /\.(?:abilities)$/.test(sourcePath)) return toAssistValueChoices(enumValues?.abilities ?? [], CONFIG?.DND5E?.abilities);
 	if (/^(?:skills)$/.test(sourcePath) || /\.(?:skills)$/.test(sourcePath)) return toAssistValueChoices(enumValues?.skills ?? [], CONFIG?.DND5E?.skills);
 	if (/^(?:tools)$/.test(sourcePath) || /\.(?:tools)$/.test(sourcePath)) return toAssistValueChoices(enumValues?.tools ?? [], getToolLabelConfig());
-	if (/\.(?:type)$/.test(sourcePath)) {
-		if (/^(?:rollingActor|opponentActor|effectActor|nonEffectActor|auraActor)\./.test(sourcePath)) return toAssistValueChoices(enumValues?.actorTypes ?? []);
-		if (/^(?:activity|originActivity)\./.test(sourcePath)) return toAssistValueChoices(enumValues?.activityTypes ?? []);
-	}
+	if (/^(?:rollingActor|opponentActor|effectActor|nonEffectActor|auraActor|effectOriginActor)\.type$/.test(sourcePath)) return toAssistValueChoices(enumValues?.actorTypes ?? []);
 	if (/\.(?:baseItem)$/.test(sourcePath)) return toAssistValueChoices(enumValues?.baseItems ?? []);
 	return [];
 }
@@ -3968,10 +3984,11 @@ function resolveAssistValueGroupPath(path) {
 function isEqualityAssistValuePath(path) {
 	const value = `${path ?? ''}`.trim();
 	return /^(?:itemType|originItemType|hitDieDenomination)$/.test(value)
+		|| Boolean(getActivityFieldEnum(value))
 		|| /\.(?:baseItem)$/.test(value)
 		|| /^(?:item|originItem)\.(?:mastery|classIdentifier|sourceItem|school|type\.value)$/.test(value)
 		|| /^(?:activity|originActivity)\.(?:type|actionType|attackMode|mastery)$/.test(value)
-		|| /^(?:rollingActor|opponentActor|effectActor|nonEffectActor|auraActor)\.type$/.test(value);
+		|| /^(?:rollingActor|opponentActor|effectActor|nonEffectActor|auraActor|effectOriginActor)\.type$/.test(value);
 }
 
 function isItemPropertiesSetPath(path) {

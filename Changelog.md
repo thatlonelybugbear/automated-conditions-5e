@@ -1,6 +1,7 @@
 ## 14.612.6
 
 - The effect value editor now uses Foundry render hooks to integrate with the dnd5e Active Effect sheet, reducing conflicts with other modules that wrap the sheet's render method.
+- Fixed condition autocomplete for nested activity and origin activity fields so it inserts comparisons with the correct values for those fields.
 
 ## 14.612.5.2
 
