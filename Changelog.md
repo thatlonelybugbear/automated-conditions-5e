@@ -1,3 +1,7 @@
+## 14.612.6
+
+- The effect value editor now uses Foundry render hooks to integrate with the dnd5e Active Effect sheet, reducing conflicts with other modules that wrap the sheet's render method.
+
 ## 14.612.5.2
 
 - Fixed the roll dialogs so flags that depend on `optinSelected` are reevaluated when a preselected opt-in first becomes active.

@@ -12,9 +12,8 @@ function logEffectKeyAutocomplete(stage, data = {}) {
 }
 
 export function registerEffectValueEditorHooks() {
-	registerDnd5eEffectChangeConfigHook();
-	registerDnd5eActiveEffectSheetHook();
 	const hooks = [
+		Hooks.on('renderActiveEffectSheet5e', enhanceDnd5eActiveEffectSheet),
 		Hooks.on('renderActiveEffectConfig', enhanceActiveEffectConfig),
 		Hooks.on('renderEffectChangeConfig', enhanceActiveEffectConfig),
 		Hooks.on('dnd5e.getUnknownAttributeLabel', labelAc5eAttribute),
@@ -32,19 +31,13 @@ function labelAc5eAttribute(attribute, options) {
 		.join(' ');
 }
 
-function registerDnd5eActiveEffectSheetHook() {
-	const ActiveEffectSheet5e = globalThis.dnd5e?.applications?.activeEffect?.ActiveEffectSheet5e;
-	const original = ActiveEffectSheet5e?.prototype?._onRender;
-	if (!original || original.ac5eEffectValueEditorHook) return;
-	async function onRender(context, options) {
-		await original.call(this, context, options);
-		initializeDnd5eEffectValueEditors(this, this.element);
-		for (const label of this.element?.querySelectorAll('.change .effect-type .condensed') ?? []) {
-			if (label.textContent.trim() === 'Automated Conditions 5e') label.textContent = 'AC5E';
-		}
+function enhanceDnd5eActiveEffectSheet(app, element) {
+	const root = normalizeElement(element);
+	if (!root) return;
+	initializeDnd5eEffectValueEditors(app, root);
+	for (const label of root.querySelectorAll('.change .effect-type .condensed')) {
+		if (label.textContent.trim() === 'Automated Conditions 5e') label.textContent = 'AC5E';
 	}
-	onRender.ac5eEffectValueEditorHook = true;
-	ActiveEffectSheet5e.prototype._onRender = onRender;
 }
 
 function initializeDnd5eEffectValueEditors(app, element) {
@@ -72,18 +65,6 @@ function initializeDnd5eEffectValueEditors(app, element) {
 
 function createVirtualInput(value) {
 	return { ac5eVirtual: true, value, dispatchEvent: () => {} };
-}
-
-function registerDnd5eEffectChangeConfigHook() {
-	const EffectChangeConfig = globalThis.dnd5e?.applications?.activeEffect?.EffectChangeConfig;
-	const original = EffectChangeConfig?.prototype?._onRender;
-	if (!original || original.ac5eEffectValueEditorHook) return;
-	async function onRender(context, options) {
-		await original.call(this, context, options);
-		enhanceActiveEffectConfig(this, this.element);
-	}
-	onRender.ac5eEffectValueEditorHook = true;
-	EffectChangeConfig.prototype._onRender = onRender;
 }
 
 function enhanceActiveEffectConfig(app, element) {
