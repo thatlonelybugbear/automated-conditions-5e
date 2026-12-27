@@ -273,6 +273,7 @@ export function replaceAutocompletePrefix(input, prefix, replacement) {
 	const start = Math.max(0, cursor - prefix.length);
 	input.value = `${input.value.slice(0, start)}${replacement}${input.value.slice(cursor)}`;
 	const nextCursor = start + getAutocompleteInsertionCursorOffset(replacement);
+	input.focus();
 	input.setSelectionRange(nextCursor, nextCursor);
 	input.dispatchEvent(new Event('input', { bubbles: true }));
 	input.dispatchEvent(new Event('change', { bubbles: true }));

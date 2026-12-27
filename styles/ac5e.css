@@ -471,6 +471,11 @@
 	width: 100%;
 }
 
+#tooltip.ac5e-function-tooltip code {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
 .ac5e-effect-value-expand-dialog textarea {
 	box-sizing: border-box;
 	min-height: 14rem;

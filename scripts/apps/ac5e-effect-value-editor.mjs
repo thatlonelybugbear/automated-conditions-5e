@@ -95,20 +95,30 @@ const ENUM_ASSIST_ALIAS_ROOTS = new Set([
 	'riderStatuses',
 ]);
 const ROOT_IDENTIFIERS = new Set(['rollingActor', 'opponentActor', 'auraActor', 'effectActor', 'nonEffectActor', 'effectOriginActor', 'item', 'activity', 'originItem', 'originActivity']);
-const AC5E_FUNCTION_ASSIST_ENTRIES = [
-	'checkNearby()',
-	'checkVisibility()',
-	'checkDistance()',
-	'checkDisposition()',
-	'getLightLevel()',
-	'checkCreatureType()',
-	'getItemOrActivity()',
-	'getItems()',
-	'getItem()',
-	'checkArmor()',
-	'checkRanged()',
-	'hasItem()',
-];
+const AC5E_FUNCTION_PARAMETERS = new Map([
+	['checkNearby', ['token, disposition, radius, options?', "Finds tokens within a radius in scene units. Use 'ally', 'enemy', or 'all' for disposition. Returns the matching tokens, a count with count: true, or a boolean with a numeric count.", "checkNearby(tokenId, 'enemy', 5, { count: 1 })"]],
+	['checkVisibility', ['source, target, status?', 'Checks whether the source token can see the target token. The optional status supplies visibility context. Returns a boolean.']],
+	['checkDistance', ['source, target, includeUnits?, overrideMidi?, checkCollision?, includeHeight?', 'Measures the distance between tokens. Optional flags control units, Midi-QOL, collision, and elevation. Returns a number by default.']],
+	['checkDisposition', ['source, target, relation?', "Tests the tokens' relation. The default relation is 'enemy'. Returns a boolean."]],
+	['getLightLevel', ['token?, options?', 'Returns the lighting category at the token, such as bright, dim, or darkness.']],
+	['checkCreatureType', ['actor, dataType?', "Reads a creature classification field. Defaults to 'race'; pass 'all' to return the available fields as an object."]],
+	['getItemOrActivity', ['itemID, activityID?, actor?', 'Finds an item by name or identifier. Pass an activity identifier to find an activity on that item. The actor defaults to the subject actor.']],
+	['getItems', ['source, itemIdentifier, options?', 'Finds matching items on an actor or token. Options can filter by type and equipment state. Returns an array.']],
+	['getItem', ['source, itemIdentifier, options?', 'Returns the first matching item, or null when none matches.']],
+	['checkArmor', ['actor', 'Returns an object describing armor checks, including proficiency and stealth disadvantage.']],
+	['checkRanged', ['activity, token, target, options?', 'Evaluates an activity’s range from the source token to the target. Returns an object with inRange, range, and distance.']],
+	['hasItem', ['source, itemIdentifier, options?', 'Returns whether an actor or token has a matching item. Options can narrow the match.']],
+]);
+const AC5E_FUNCTION_ASSIST_ENTRIES = [...AC5E_FUNCTION_PARAMETERS.keys()].map((name) => `${name}()`);
+
+function getFunctionHelp(name) {
+	const metadata = AC5E_FUNCTION_PARAMETERS.get(name);
+	if (!metadata) return null;
+	const [parameters, description, example] = metadata;
+	const signature = `${name}(${parameters})`;
+	const tooltip = `<code>${escapeHtml(signature)}</code><p>${escapeHtml(description)}</p>${example ? `<code>${escapeHtml(example)}</code>` : ''}`;
+	return { signature, tooltip };
+}
 const NUMBER_OPERATOR_ASSIST_ENTRIES = new Set(['attackRollD20', 'attackRollOverAC', 'attackRollTotal', 'baseDamage.denomination', 'baseDamage.number', 'd20Result', 'd20TotalOverTarget', 'd20Total', 'opponentAC', 'targetValue']);
 const STRING_OPERATOR_ASSIST_ENTRIES = new Set([
 	'ammunitionName',
@@ -250,7 +260,6 @@ export class AC5EEffectValueEditor extends HandlebarsApplicationMixin(Applicatio
 				if (!input) return;
 				const replacement = this.#resolveAutocompleteSelectionInsertion(identifier);
 				replaceAutocompletePrefix(input, prefix ?? '', replacement);
-				input.focus();
 			},
 		});
 	}
@@ -756,6 +765,7 @@ export class AC5EEffectValueEditor extends HandlebarsApplicationMixin(Applicatio
 									<div class="form-fields">
 										<textarea id="ac5e-expand-value" name="value" rows="${textAreaRows}" placeholder="${escapeHtml(isAddToScope ? game.i18n.localize('AC5E.EffectValueEditor.Placeholder.AddToExamples') : '')}">${escapedValue}</textarea>
 									</div>
+									<code data-ac5e-function-signature data-tooltip-class="ac5e-function-tooltip" tabindex="0" hidden></code>
 								</div>
 								${isDamageBonusExpand ? renderAssistActionFieldset(editorAssist('DamageTypes'), buildTypeOverrideScopedEntries().damageTypes, 'ac5e-bonus-damage-type', 'button', 'bonus-damage-types', true) : ''}
 								${isDamageBonusExpand ? renderAssistActionFieldset(editorAssist('HealingTypes'), buildTypeOverrideScopedEntries().healingTypes, 'ac5e-bonus-damage-type', 'button', 'bonus-healing-types', true) : ''}
@@ -1883,7 +1893,9 @@ function renderAssistActionFieldset(title, values, dataAttribute, kind = 'button
 			}
 			const entry = `${value ?? ''}`.trim();
 			if (!entry) return '';
-			return `<button type="button" class="ac5e-effect-value-assist-chip" data-${dataAttribute}="${escapeHtml(entry)}">${escapeHtml(entry)}</button>`;
+			const help = entry.endsWith('()') ? getFunctionHelp(entry.slice(0, -2)) : null;
+			const tooltip = help ? ` data-ac5e-function-tooltip data-tooltip-class="ac5e-function-tooltip" data-tooltip-html="${escapeHtml(help.tooltip)}"` : '';
+			return `<button type="button" class="ac5e-effect-value-assist-chip" data-${dataAttribute}="${escapeHtml(entry)}"${tooltip}>${escapeHtml(entry)}</button>`;
 		})
 		.filter(Boolean)
 		.join('');
@@ -2163,11 +2175,34 @@ function prepareLambdaAssist(root, assist, scopeOverride = '') {
 		});
 	}
 	const selectionState = { userMovedCaret: false, start: null, end: null };
+	const signature = assistRoot.querySelector('[data-ac5e-function-signature]');
+	const syncFunctionSignature = () => {
+		if (!signature) return;
+		const beforeCaret = textarea.value.slice(0, textarea.selectionStart);
+		const calls = [];
+		for (const match of beforeCaret.matchAll(/"(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|`(?:\\.|[^`\\])*`?|([A-Za-z_$][\w$]*)\s*\(|[()]/g)) {
+			if (match[0] === ')') calls.pop();
+			else if (match[0].endsWith('(') && (match[1] || match[0] === '(')) calls.push(match[1]);
+		}
+		const help = getFunctionHelp(calls.findLast((name) => AC5E_FUNCTION_PARAMETERS.has(name)));
+		signature.textContent = help?.signature ?? '';
+		signature.hidden = !help;
+		if (help) signature.dataset.tooltipHtml = help.tooltip;
+		else delete signature.dataset.tooltipHtml;
+	};
+	assistRoot.addEventListener('focusin', (event) => {
+		if (event.target.matches?.('[data-ac5e-function-tooltip], [data-ac5e-function-signature]') && event.target.dataset.tooltipHtml) game.tooltip.activate(event.target);
+	});
+	assistRoot.addEventListener('focusout', (event) => {
+		if (event.target.matches?.('[data-ac5e-function-tooltip], [data-ac5e-function-signature]') && game.tooltip.element === event.target) game.tooltip.deactivate();
+	});
+	syncFunctionSignature();
 	const rememberSelection = () => {
 		selectionState.userMovedCaret = true;
 		selectionState.start = textarea.selectionStart;
 		selectionState.end = textarea.selectionEnd;
 		selectionState.recentAssistInsert = null;
+		syncFunctionSignature();
 	};
 	for (const eventName of ['click', 'keyup', 'select', 'mouseup']) {
 		textarea.addEventListener(eventName, rememberSelection);
@@ -2191,6 +2226,7 @@ function prepareLambdaAssist(root, assist, scopeOverride = '') {
 		if (handleAssistTabNavigation(textarea, selectionState, tabDirection)) event.preventDefault();
 	});
 	const syncFromInput = () => {
+		syncFunctionSignature();
 		syncAssistBrowserFromInput(assistRoot, assist, selectionState, textarea);
 		updateAssistEntryHighlights(assistRoot, textarea, assist);
 		if (assistScope === 'addTo') syncAddToAssistUi(assistRoot, textarea);
@@ -5035,7 +5071,8 @@ export async function openConditionEditor({ expression = '', context = {}, title
 			form: { closeOnSubmit: false },
 			content: `<div class="ac5e-effect-value-expand-dialog" data-ac5e-lambda-assist data-ac5e-assist-scope="conditions">
 				<div class="form-group stacked"><label>${escapeHtml(editorLabel('Condition'))}</label>
-				<textarea name="value" rows="5" aria-label="${escapeHtml(editorLabel('Condition'))}">${escapeHtml(expression)}</textarea></div>
+				<textarea name="value" rows="5" aria-label="${escapeHtml(editorLabel('Condition'))}">${escapeHtml(expression)}</textarea>
+				<code data-ac5e-function-signature data-tooltip-class="ac5e-function-tooltip" tabindex="0" hidden></code></div>
 				<p data-condition-diagnostics role="status" aria-live="polite"></p>
 				<label class="ac5e-effect-value-editor-inline-toggle"><input type="checkbox" data-ac5e-hide-unavailable><span>${escapeHtml(editorAssist('HideUnavailable'))}</span></label>
 				${renderAssistActionFieldset(editorAssist('Operators'), assist.operators, 'ac5e-assist-insert', 'button')}
